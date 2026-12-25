@@ -2,7 +2,7 @@ name: Release
 # Publishes ghcr.io/<owner>/media-depot when a version tag such as v1.0.0 is pushed.
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]
 permissions:
   contents: read
 jobs:
@@ -25,6 +25,9 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          tags="$image:$version"
+          case "$version" in *-*) ;; *) tags="$tags,$image:latest" ;; esac # not for test versions
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -44,9 +47,7 @@ jobs:
           sbom: true
           provenance: mode=max
           build-args: VERSION=${{ steps.names.outputs.version }}
-          tags: |
-            ${{ steps.names.outputs.image }}:${{ steps.names.outputs.version }}
-            ${{ steps.names.outputs.image }}:latest
+          tags: ${{ steps.names.outputs.tags }}
           labels: |
             org.opencontainers.image.title=Media Depot
             org.opencontainers.image.licenses=MIT

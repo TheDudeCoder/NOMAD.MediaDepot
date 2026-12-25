@@ -70,7 +70,7 @@ A benchmark on Windows moved and verified a 64 MB file at 319 MB/s using 0.4 MB 
 ## Releases
 
 1. Update `CHANGELOG.md` and the versions in `compose.yaml` and `docs/nomad-installation.md`.
-2. Push a tag: `git tag v1.0.0 && git push origin v1.0.0`.
+2. Push a tag: `git tag v1.0.0 && git push origin v1.0.0`. For a test version, use a tag like `v1.0.0-rc.1`; it is not marked as `latest`.
 3. The Release workflow tests, builds for amd64 and arm64, and publishes to GHCR with an SBOM. It refuses to replace an existing version.
 4. Set `VERSION` in the `Dockerfile` to the next version with `-dev`, such as `1.1.0-dev`. Local builds show it in the footer; releases show the version from their tag.
 5. After the first release, open the package on GitHub and set **Package settings → Change visibility** to public. NOMAD cannot pull a private image.

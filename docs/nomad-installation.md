@@ -1,6 +1,6 @@
 # Install on Project NOMAD
 
-You need NOMAD v1.33 or newer (v1.36.1 or newer recommended), a terminal on the NOMAD computer, and the published Media Depot image. **The image is not published yet**, so step 3 will work only after the first release.
+You need NOMAD v1.33 or newer (v1.36.1 or newer recommended), a terminal on the NOMAD computer, and internet access. **Only a test version, 1.0.0-rc.1, is available so far.**
 
 These steps follow NOMAD's source code but have not been tried on a real NOMAD yet. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md).
 
@@ -43,7 +43,7 @@ In NOMAD, open **Supply Depot** and choose **Add Custom App**.
 
 | Field | Value |
 |---|---|
-| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0` |
+| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0-rc.1` |
 | Display Name | `Media Depot` |
 | Category | Media |
 | Port Mappings | Container port `8080`, host port as suggested, for example `8600` |
