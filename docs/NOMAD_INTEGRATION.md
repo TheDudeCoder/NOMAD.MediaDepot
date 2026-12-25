@@ -28,7 +28,7 @@ Use v1.36.1 or newer. It blocks more system folders and symbolic-link tricks whe
 | Not available in the form | User, read-only file system, capabilities, networks | same |
 | Updates | A new version is installed by editing the image version; NOMAD offers automatic updates only for its own catalog apps. The new container must become healthy within 30 seconds, or NOMAD restores the old one | `services/docker_service.ts`, `recreateCustomAppContainer`, `_awaitContainerReady` |
 | Delete | Removes the container and optionally the image. Mounted folders stay. | `docker_service.ts`, `removeCustomAppContainer` |
-| Jellyfin | Uses NOMAD's `storage/media` folder as `/media` | `admin/database/seeders/service_seeder.ts` |
+| Jellyfin | Uses NOMAD's `storage/media` folder as `/media`. Installing it creates `Movies`, `TV Shows`, `Music` and `Photos` there, owned by root. | `admin/database/seeders/service_seeder.ts`; `docker_service.ts`, `_runPreinstallActions__Jellyfin` |
 
 ## What this means for Media Depot
 

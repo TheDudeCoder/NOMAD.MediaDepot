@@ -143,6 +143,9 @@ func (m *Manager) download(ctx context.Context, job *store.Job, settings store.S
 		return err
 	}
 	if !done {
+		if err := m.drive.CheckFolder(job.RelPath); err != nil {
+			return err
+		}
 		t := transfer{m: m, job: job, provider: p, file: file, reserve: reserve, maximum: int64(settings.MaxFileGB) * gigabyte}
 		if err := t.runWithRetries(ctx); err != nil {
 			return err

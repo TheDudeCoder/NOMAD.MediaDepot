@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -279,5 +280,35 @@ func TestSidecars(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "Audio/A/movie.nfo")); err == nil {
 		t.Error("wrote movie metadata for audio")
+	}
+}
+
+func TestCheckFolder(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, MarkerFile), []byte("d"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDrive(dir, "d")
+	if err := d.CheckFolder("Movies/A/a.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "Movies"), 0o755); err != nil { // fails if the check created it
+		t.Fatal(err)
+	}
+	if err := d.CheckFolder("Movies/A/a.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(dir, "Movies")); len(left) != 0 {
+		t.Errorf("left %v behind", left)
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permissions do not apply to this user")
+	}
+	if err := os.Chmod(filepath.Join(dir, "Movies"), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	var unavailable *UnavailableError
+	if err := d.CheckFolder("Movies/A/a.mp4"); !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "Movies") {
+		t.Errorf("read-only folder: %v", err)
 	}
 }

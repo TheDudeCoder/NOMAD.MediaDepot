@@ -23,8 +23,8 @@ You need Docker on Linux (amd64 or arm64). Until the first release is published,
 
 ```bash
 # 1. A config folder and a media folder that the container's user (1000) can write to
-sudo mkdir -p /srv/media-depot/config
-sudo chown 1000:1000 /srv/media-depot/config /mnt/your-drive/media
+sudo mkdir -p /srv/media-depot/config /mnt/your-drive/media/{Movies,Audio}
+sudo chown 1000:1000 /srv/media-depot/config /mnt/your-drive/media{,/Movies,/Audio}
 
 # 2. Mark the drive, so Media Depot can recognize it
 echo "my-media-drive" | sudo tee /mnt/your-drive/media/.media-depot-destination
@@ -49,6 +49,10 @@ Open `http://your-server:8600`, and create your account. Do this right after sta
 | `TZ` | Optional. Time zone for dates in the interface, such as `America/Chicago`. |
 
 Batch size, file size, free space to keep, simultaneous downloads, formats and sources are set in the app under **Settings**.
+
+## Where files are saved
+
+The container can reach only the folder you give it as `/media`, so the location is chosen when you install Media Depot, not in the app. To move it, stop Media Depot, move your files together with the marker file, set the new folder in `.env` (or NOMAD's **Manage → Edit**), and start it again. Films go to `Movies` and everything else to `Audio`.
 
 ## Jellyfin
 

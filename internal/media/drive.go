@@ -95,6 +95,25 @@ func (d *Drive) Check() error {
 	return nil
 }
 
+// CheckFolder verifies that rel's top folder, such as Movies, is writable if it
+// exists. Another application may have created it for a different user.
+func (d *Drive) CheckFolder(rel string) error {
+	root, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	top, _, _ := strings.Cut(rel, "/")
+	if _, err := root.Lstat(top); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	probe := path.Join(top, ".media-depot-"+rand.Text())
+	if err := errors.Join(root.Mkdir(probe, 0o755), root.Remove(probe)); err != nil {
+		return &UnavailableError{"Media Depot is not allowed to write to the " + top + " folder. Make user 1000 its owner, then resume."}
+	}
+	return nil
+}
+
 // Free returns the available bytes.
 func (d *Drive) Free() (int64, error) {
 	n, err := d.FreeSpace(d.dir)
