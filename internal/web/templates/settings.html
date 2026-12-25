@@ -33,7 +33,16 @@
   </fieldset>
   <button type="submit">Save settings</button>
 </form>
-{{if not .NoLogin}}<form class="panel" method="post" action="/settings/password"><h2>Password</h2>
+{{if .NoLogin}}<form class="panel" method="post" action="/settings/account"><h2>Login</h2>
+  <p>The login is off. To turn it back on, or if you forgot the password: set a new user name and password here, then remove <code>MEDIA_DEPOT_AUTH=none</code> from the app's environment variables.</p>
+  <div class="row">
+    <label>User name <input name="username" autocomplete="username" maxlength="50" required></label>
+    <label>New password <input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+    <label>Repeat new password <input type="password" name="confirm" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+  </div>
+  <button type="submit">Save user name and password</button>
+</form>
+{{else}}<form class="panel" method="post" action="/settings/password"><h2>Password</h2>
   <div class="row">
     <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
     <label>New password <input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>

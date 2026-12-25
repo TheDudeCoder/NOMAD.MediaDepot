@@ -256,6 +256,13 @@ func TestSetupWithoutSecret(t *testing.T) {
 		t.Fatal(resp.StatusCode)
 	}
 	contains(t, s.get("/settings"), "Sign out", "Current password")
+	account := url.Values{"username": {"thief"}, "password": {"another password"}, "confirm": {"another password"}}
+	if resp, _ := s.do("POST", "/settings/account", account); resp.StatusCode < 400 {
+		t.Error("reset the account while the login is on")
+	}
+	if _, err := s.web.Auth.Login(t.Context(), netip.MustParseAddr("192.168.1.9"), "me", password); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestNoLogin(t *testing.T) {
@@ -274,6 +281,18 @@ func TestNoLogin(t *testing.T) {
 	}
 	if resp, _ := s.do("POST", "/downloads/clear", url.Values{}, "Origin", "http://evil.example"); resp.StatusCode != http.StatusForbidden {
 		t.Error("a cross-site request was accepted")
+	}
+
+	account := url.Values{"username": {"me"}, "password": {password}, "confirm": {"different one"}}
+	if resp, body := s.do("POST", "/settings/account", account); resp.StatusCode != 422 || !strings.Contains(body, "not the same") {
+		t.Errorf("mismatched passwords: %d", resp.StatusCode)
+	}
+	account.Set("confirm", password)
+	if resp, _ := s.do("POST", "/settings/account", account); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("reset: %d", resp.StatusCode)
+	}
+	if _, err := s.web.Auth.Login(t.Context(), netip.MustParseAddr("192.168.1.9"), "me", password); err != nil {
+		t.Errorf("the new password does not work: %v", err)
 	}
 
 	handler, err := s.web.Handler()

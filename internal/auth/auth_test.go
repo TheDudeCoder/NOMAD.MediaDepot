@@ -116,3 +116,32 @@ func TestThrottling(t *testing.T) {
 		t.Errorf("another device was locked out: %v", err)
 	}
 }
+
+func TestReset(t *testing.T) {
+	a, ctx := newService(t, ""), t.Context()
+	session, err := a.SetUp(ctx, here, "", "me", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Reset(ctx, "new", "short"); !errors.Is(err, ErrWeakPassword) {
+		t.Error(err)
+	}
+	if err := a.Reset(ctx, " ", password); !errors.Is(err, ErrBadUserName) {
+		t.Error(err)
+	}
+	if ok, _ := a.Valid(ctx, session); !ok {
+		t.Error("a refused reset signed out")
+	}
+	if err := a.Reset(ctx, "new", "another password"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := a.Valid(ctx, session); ok {
+		t.Error("an old session survived")
+	}
+	if _, err := a.Login(ctx, here, "me", password); !errors.Is(err, ErrWrongLogin) {
+		t.Error("the old password still works")
+	}
+	if _, err := a.Login(ctx, here, "new", "another password"); err != nil {
+		t.Error(err)
+	}
+}

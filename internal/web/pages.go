@@ -435,7 +435,8 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	notice := map[string]string{"settings": "Settings saved.", "password": "Password changed. Other devices were signed out.", "folder": "Media Depot now uses this folder."}[r.URL.Query().Get("saved")]
+	notice := map[string]string{"settings": "Settings saved.", "password": "Password changed. Other devices were signed out.", "folder": "Media Depot now uses this folder.",
+		"account": "New user name and password saved. Remove MEDIA_DEPOT_AUTH=none to turn the login back on."}[r.URL.Query().Get("saved")]
 	s.showSettings(w, r, http.StatusOK, settings, "", notice)
 }
 
@@ -536,6 +537,25 @@ func (s *Server) chooseFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/settings?saved=folder")
+}
+
+// resetAccount exists only while the login is off, which takes control of the container.
+func (s *Server) resetAccount(w http.ResponseWriter, r *http.Request) {
+	err := errPasswordMismatch
+	if r.FormValue("password") == r.FormValue("confirm") {
+		err = s.Auth.Reset(r.Context(), r.FormValue("username"), r.FormValue("password"))
+	}
+	if err != nil {
+		settings, loadErr := s.Store.Settings(r.Context())
+		if loadErr != nil {
+			s.fail(w, r, loadErr)
+			return
+		}
+		s.showSettings(w, r, http.StatusUnprocessableEntity, settings, s.userMessage(err), "")
+		return
+	}
+	s.Log.Warn("The user name and password were reset while the login was off")
+	redirect(w, r, "/settings?saved=account")
 }
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {

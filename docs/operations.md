@@ -24,11 +24,11 @@ Upgrades change the database only when needed, and first save a copy as `backups
 
 ## Forgotten password
 
-Stop the app and back up the config folder. Then delete the account with any SQLite tool, start the app, and create a new account. Your history stays.
+1. Turn the login off: add the environment variable `MEDIA_DEPOT_AUTH=none` (in NOMAD: **Manage → Edit**) and restart the app.
+2. In **Settings**, set a new user name and password.
+3. Remove the variable to turn the login back on.
 
-```bash
-sqlite3 mediadepot.db "DELETE FROM admin; DELETE FROM sessions;"
-```
+Media, settings and history are kept. Do this without a long break: while the login is off, everyone on your network can use the app and set the password.
 
 ## Interrupted downloads
 

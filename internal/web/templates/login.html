@@ -4,5 +4,13 @@
   <label>User name <input name="username" value="{{.UserName}}" autocomplete="username" required autofocus></label>
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <button type="submit">Sign in</button>
+  <details><summary>Forgot your password?</summary>
+    <ol>
+      <li>Add <code>MEDIA_DEPOT_AUTH=none</code> to the app's environment variables. In NOMAD, choose <strong>Manage → Edit</strong> on Media Depot.</li>
+      <li>Open Media Depot and set a new password in <strong>Settings</strong>.</li>
+      <li>Remove <code>MEDIA_DEPOT_AUTH=none</code> again.</li>
+    </ol>
+    <p>Your media, settings and history are kept.</p>
+  </details>
 </form>
 {{end}}

@@ -1,8 +1,8 @@
 # Install on Project NOMAD
 
-You need NOMAD v1.33 or newer (v1.36.1 or newer recommended) and internet access. **Only a test version, 1.0.0-rc.2, is available so far.**
+You need NOMAD v1.33 or newer (v1.36.1 or newer recommended) and internet access. **Only a test version, 1.0.0-rc.3, is available so far.**
 
-These steps follow NOMAD's source code but have not been tried on a real NOMAD yet. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md). NOMAD's own help is in its **Docs**, under Supply Depot: "Bringing your own app".
+Installing and setting up work on NOMAD v1.35.3; other parts are still being tested. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md). NOMAD's own help is in its **Docs**, under Supply Depot: "Bringing your own app".
 
 ## 1. Add the app
 
@@ -10,7 +10,7 @@ In NOMAD, open **Supply Depot** and choose **Add Custom App**.
 
 | Field | Value |
 |---|---|
-| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0-rc.2` |
+| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0-rc.3` |
 | Display Name | `Media Depot` |
 | Category | Media |
 | Port Mappings | Container port `8080`, host port as suggested, for example `8600` |
@@ -61,5 +61,6 @@ For Jellyfin, open its **Manage → Edit** in NOMAD and add a volume mount from 
 | "The marker file … was not found" | Check that the drive is mounted. If you connected it after the app started, restart the app. |
 | "… does not match" | Another drive is connected. If you want to use it from now on, choose it in **Settings**. |
 | "… is not writable" or "… not allowed to write to the Movies folder" | The folder belongs to another user. In a terminal, run `sudo chown 1000:1000` followed by its path on the NOMAD computer. |
+| You forgot the password | See [operations.md](operations.md#forgotten-password). Reinstalling does not help, because the account is in the config folder. |
 | The app keeps restarting | Open **Logs**. Usually the config folder belongs to a user other than root or 1000; use the same command for it. |
 | "While the login is off, open Media Depot by its IP address…" | Use the IP address or a name like `nomad.local`, or turn the login back on. |

@@ -97,11 +97,7 @@ func (a *Service) SetUp(ctx context.Context, ip netip.Addr, secret, username, pa
 		a.recordFailure(ip)
 		return "", ErrWrongSecret
 	}
-	username = strings.TrimSpace(username)
-	if username == "" || len(username) > 50 {
-		return "", ErrBadUserName
-	}
-	hash, err := a.hash(password)
+	username, hash, err := a.credentials(username, password)
 	if err != nil {
 		return "", err
 	}
@@ -113,6 +109,26 @@ func (a *Service) SetUp(ctx context.Context, ip netip.Addr, secret, username, pa
 		return "", ErrAlreadySetUp
 	}
 	return a.newSession(ctx)
+}
+
+// Reset replaces the administrator's user name and password without asking for
+// the old ones. Offer it only while the login is off.
+func (a *Service) Reset(ctx context.Context, username, password string) error {
+	username, hash, err := a.credentials(username, password)
+	if err != nil {
+		return err
+	}
+	return a.store.ReplaceAdmin(ctx, username, hash)
+}
+
+// credentials validates a new user name and password and returns what to store.
+func (a *Service) credentials(username, password string) (name, hash string, err error) {
+	name = strings.TrimSpace(username)
+	if name == "" || len(name) > 50 {
+		return "", "", ErrBadUserName
+	}
+	hash, err = a.hash(password)
+	return name, hash, err
 }
 
 // Login checks the credentials and returns a new session token.

@@ -26,7 +26,7 @@ The browser test was run by hand and is not part of CI.
 
 ## Pending
 
-- Installation on a real NOMAD, following [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md#finishing-the-test-on-a-nomad-system)
+- The remaining checks on a real NOMAD, following [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md#finishing-the-test-on-a-nomad-system)
 - Jellyfin scanning and playing the saved files
 - Physically unplugging a drive; tests simulate it by removing the marker file
 - Low-powered hardware, such as a Raspberry Pi

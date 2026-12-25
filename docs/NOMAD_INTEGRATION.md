@@ -2,7 +2,7 @@
 
 This page records what was verified. For installation steps, see [nomad-installation.md](nomad-installation.md).
 
-**Status: prepared for NOMAD, not yet tested on a NOMAD system.** Findings come from reading NOMAD's source code. The container was tested with the same options NOMAD sets.
+**Status: installs and starts on NOMAD v1.35.3; the other checks below are pending.** Findings come from reading NOMAD's source code. The container was tested with the same options NOMAD sets.
 
 ## Versions reviewed
 
@@ -47,7 +47,8 @@ Use v1.36.1 or newer. It blocks more system folders and symbolic-link tricks whe
 | Leaves an unrecognized drive empty | Passed | Passed | Pending | Pending |
 | Live search and download | Passed | Not run | Pending | Pending |
 | Kill during download, then resume | Passed | Not run | Pending | Pending |
-| Install form, tile, logs, stats | n/a | n/a | Pending | Pending |
+| Install form, tile, account setup | n/a | n/a | Passed | Pending |
+| Logs, stats | n/a | n/a | Pending | Pending |
 | Update, edit, delete | n/a | n/a | Pending | Pending |
 | Jellyfin shows the files | Not run | Not run | Pending | Pending |
 

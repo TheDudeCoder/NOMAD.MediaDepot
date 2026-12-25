@@ -180,6 +180,17 @@ func (s *Store) Admin(ctx context.Context) (username, hash string, err error) {
 	return username, hash, err
 }
 
+// ReplaceAdmin creates or replaces the administrator and ends all sessions.
+func (s *Store) ReplaceAdmin(ctx context.Context, username, hash string) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO admin (id, username, password_hash) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET username = excluded.username, password_hash = excluded.password_hash", username, hash); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions")
+		return err
+	})
+}
+
 // SetPassword replaces the password hash and ends all sessions.
 func (s *Store) SetPassword(ctx context.Context, hash string) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {

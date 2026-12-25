@@ -82,6 +82,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 	mux.HandleFunc("GET /health/ready", s.ready)
 	if s.Config.NoLogin {
+		private.HandleFunc("POST /settings/account", s.resetAccount)
 		mux.Handle("GET /setup", http.RedirectHandler("/", http.StatusSeeOther))
 		mux.Handle("GET /login", http.RedirectHandler("/", http.StatusSeeOther))
 		mux.Handle("/", s.requireLocalName(private))

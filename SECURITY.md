@@ -22,7 +22,7 @@ The container holds only the program, licenses and TLS certificates. It does not
 
 - It is made for a trusted home network, not the public internet.
 - On a new installation, the first visitor creates the administrator account. Create yours right away, or set `MEDIA_DEPOT_SETUP_SECRET` so that only someone who knows it can.
-- With `MEDIA_DEPOT_AUTH=none`, everyone who can reach the app can search, download, cancel downloads and change settings.
+- With `MEDIA_DEPOT_AUTH=none`, everyone who can reach the app can search, download, cancel downloads, change settings and set a new password.
 - Without an HTTPS proxy, passwords and cookies cross your network unencrypted.
 - Thumbnails load directly from the sources, so they can see your browser's IP address.
 - The marker file guards against accidents. It does not prove a drive's identity.
