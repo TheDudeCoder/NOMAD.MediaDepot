@@ -1,0 +1,43 @@
+# Implementation status
+
+Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+
+## Done
+
+- Three sources behind one interface, with rights checks
+- Persistent queue: pause, resume, retry, cancel, crash recovery, limits
+- Media drive protection, Jellyfin layout, metadata files
+- Account setup, sessions, throttling, cross-site protection
+- Discover, Downloads and Settings pages for desktop and phone
+- Container, smoke test, CI and release workflows, documentation
+
+## Test results
+
+| Check | Result |
+|---|---|
+| `gofmt`, `go vet`, `go test`, `go test -race` | Pass on Linux; download tests repeated five times with the race detector |
+| `govulncheck` | No vulnerabilities found |
+| Container smoke test | Pass on amd64, and on arm64 under emulation |
+| Compose file | Pass: starts healthy, second result page, database backup, refuses a missing folder on Linux |
+| Browser test in Chromium against live sources | Pass: setup, search, review, download, phone layout |
+| Container killed during a live download | Resumed at byte 1,785,368; checksums matched |
+
+The browser test was run by hand and is not part of CI.
+
+## Pending
+
+- Installation on a real NOMAD, following [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md#finishing-the-test-on-a-nomad-system)
+- Jellyfin scanning and playing the saved files
+- Physically unplugging a drive; tests simulate it by removing the marker file
+- Real arm64 and low-powered hardware
+- A live Library of Congress download; its files were tested with fixtures only
+- First release on GHCR
+- The owner's choice of license
+
+## Decisions
+
+- **Library of Congress:** downloads need a federal agency as the only publisher, or an approved license.
+- **LibriVox search** uses the Internet Archive's index of LibriVox's collection, because LibriVox's own search is too limited.
+- **Same item in two sources:** LibriVox recordings appear under LibriVox when both are searched. A file is downloaded once, whichever source it came through.
+- **Interrupted downloads** stay paused after a restart until the user resumes them.
+- **Posters** are not saved.

@@ -1,0 +1,8 @@
+{{define "content"}}
+<form class="panel narrow" method="post" action="/login"><h1>Sign in</h1>
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+  <label>User name <input name="username" value="{{.UserName}}" autocomplete="username" required autofocus></label>
+  <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+  <button type="submit">Sign in</button>
+</form>
+{{end}}

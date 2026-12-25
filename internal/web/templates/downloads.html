@@ -1,0 +1,5 @@
+{{define "content"}}
+<h1>Downloads</h1>
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{template "download-list" .}}
+{{end}}

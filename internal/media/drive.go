@@ -1,0 +1,293 @@
+// Package media guards the media drive and decides what is written to it.
+package media
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"strings"
+	"sync"
+)
+
+const (
+	// MarkerFile proves that the intended drive is mounted. Users create it; the application never does.
+	MarkerFile = ".media-depot-destination"
+	partialDir = ".media-depot-partial"
+)
+
+// UnavailableError means the destination is missing, wrong, unwritable or full.
+// Downloads pause on it. Its message is suitable for users.
+type UnavailableError struct{ Message string }
+
+func (e *UnavailableError) Error() string { return e.Message }
+
+// Drive is the only access to the media folder. All paths are relative to it and
+// go through os.Root, so neither ".." nor symbolic links can lead outside.
+type Drive struct {
+	dir string
+	id  string
+	// FreeSpace reports the bytes available in a folder. Tests replace it.
+	FreeSpace func(dir string) (int64, error)
+	publish   sync.Mutex
+}
+
+// NewDrive returns the drive at dir, recognized by a marker file containing id.
+func NewDrive(dir, id string) *Drive {
+	return &Drive{dir: dir, id: id, FreeSpace: freeSpace}
+}
+
+// open reopens the folder every time, so an unplugged or replaced drive is noticed.
+func (d *Drive) open() (*os.Root, error) {
+	if d.id == "" {
+		return nil, &UnavailableError{"MEDIA_DEPOT_DESTINATION_ID is not set, so the media drive cannot be recognized."}
+	}
+	root, err := os.OpenRoot(d.dir)
+	if err != nil {
+		return nil, &UnavailableError{"The media folder cannot be opened. The drive may be disconnected."}
+	}
+	if err := d.checkMarker(root); err != nil {
+		root.Close()
+		return nil, err
+	}
+	return root, nil
+}
+
+func (d *Drive) checkMarker(root *os.Root) error {
+	info, err := root.Lstat(MarkerFile)
+	if err != nil {
+		return &UnavailableError{"The marker file " + MarkerFile + " was not found. The media drive may be disconnected."}
+	}
+	wrong := &UnavailableError{"The marker file " + MarkerFile + " does not match MEDIA_DEPOT_DESTINATION_ID. This may be the wrong drive."}
+	if !info.Mode().IsRegular() || info.Size() > 1024 {
+		return wrong
+	}
+	content, err := root.ReadFile(MarkerFile)
+	if err != nil {
+		return &UnavailableError{"The marker file " + MarkerFile + " cannot be read. Check the permissions of the media folder."}
+	}
+	if strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff")) != d.id {
+		return wrong
+	}
+	return nil
+}
+
+// Check verifies that this is the right drive and that it is writable.
+func (d *Drive) Check() error {
+	root, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	probe := path.Join(partialDir, "probe-"+rand.Text())
+	if err = root.MkdirAll(partialDir, 0o755); err == nil {
+		var f *os.File
+		if f, err = root.OpenFile(probe, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
+			err = errors.Join(f.Close(), root.Remove(probe))
+		}
+	}
+	if err != nil {
+		return &UnavailableError{"The media folder is not writable by Media Depot. Check its ownership and permissions."}
+	}
+	return nil
+}
+
+// Free returns the available bytes.
+func (d *Drive) Free() (int64, error) {
+	n, err := d.FreeSpace(d.dir)
+	if err != nil {
+		return 0, &UnavailableError{"The free space on the media drive could not be read."}
+	}
+	return n, nil
+}
+
+// Require checks the drive and that at least need bytes are available.
+func (d *Drive) Require(need int64) error {
+	if err := d.Check(); err != nil {
+		return err
+	}
+	free, err := d.Free()
+	if err != nil {
+		return err
+	}
+	if free < need {
+		return &UnavailableError{"There is not enough free space on the media drive, counting the reserve set in Settings."}
+	}
+	return nil
+}
+
+func partialName(jobID string) string { return path.Join(partialDir, jobID+".part") }
+
+// OpenPartial opens a job's partial file for writing at offset, discarding anything beyond it.
+func (d *Drive) OpenPartial(jobID string, offset int64) (*os.File, error) {
+	root, err := d.open()
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(partialDir, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := root.OpenFile(partialName(jobID), os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err = f.Truncate(offset); err == nil {
+		_, err = f.Seek(offset, io.SeekStart)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// PartialSize returns the size of a job's partial file, or zero if there is none.
+func (d *Drive) PartialSize(jobID string) (int64, error) {
+	root, err := d.open()
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	info, err := root.Lstat(partialName(jobID))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
+
+// ReadPartial opens a job's partial file for verification.
+func (d *Drive) ReadPartial(jobID string) (io.ReadCloser, error) { return d.read(partialName(jobID)) }
+
+// Read opens a finished file.
+func (d *Drive) Read(rel string) (io.ReadCloser, error) { return d.read(rel) }
+
+func (d *Drive) read(rel string) (io.ReadCloser, error) {
+	root, err := d.open()
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Open(rel)
+}
+
+// RemovePartial deletes a job's partial file. Finished media is never deleted.
+func (d *Drive) RemovePartial(jobID string) error {
+	root, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.Remove(partialName(jobID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Find returns the actual name and size of the entry at rel, ignoring case
+// because many external drives do. It returns "" if there is none.
+func (d *Drive) Find(rel string) (string, int64, error) {
+	root, err := d.open()
+	if err != nil {
+		return "", 0, err
+	}
+	defer root.Close()
+	return find(root, rel)
+}
+
+func find(root *os.Root, rel string) (string, int64, error) {
+	dir, err := root.Open(path.Dir(rel))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", 0, nil
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return "", 0, err
+	}
+	for _, name := range names {
+		if strings.EqualFold(name, path.Base(rel)) {
+			actual := path.Join(path.Dir(rel), name)
+			info, err := root.Lstat(actual)
+			if err != nil {
+				return "", 0, err
+			}
+			return actual, info.Size(), nil
+		}
+	}
+	return "", 0, nil
+}
+
+// Publish moves a finished partial file to rel. It never overwrites anything.
+func (d *Drive) Publish(jobID, rel string) error {
+	d.publish.Lock()
+	defer d.publish.Unlock()
+	if err := d.Check(); err != nil {
+		return err
+	}
+	root, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := plainFolders(root, path.Dir(rel)); err != nil {
+		return err
+	}
+	existing, _, err := find(root, rel)
+	if err != nil {
+		return err
+	}
+	if existing != "" {
+		return fmt.Errorf("%s: %w", rel, fs.ErrExist)
+	}
+	return root.Rename(partialName(jobID), rel)
+}
+
+// plainFolders creates dir and refuses links on the way, even ones that stay inside the drive.
+func plainFolders(root *os.Root, dir string) error {
+	if err := root.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for current := dir; current != "."; current = path.Dir(current) {
+		info, err := root.Lstat(current)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return &UnavailableError{"Refused to follow a link inside the media folder (" + path.Base(current) + ")."}
+		}
+	}
+	return nil
+}
+
+// writeFile atomically writes a small file. Existing files are replaced only if replace is set.
+func (d *Drive) writeFile(rel string, content []byte, replace bool) error {
+	d.publish.Lock()
+	defer d.publish.Unlock()
+	root, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := errors.Join(plainFolders(root, path.Dir(rel)), root.MkdirAll(partialDir, 0o755)); err != nil {
+		return err
+	}
+	existing, _, err := find(root, rel)
+	if err != nil || (existing != "" && !replace) {
+		return err
+	}
+	temporary := path.Join(partialDir, "write-"+rand.Text())
+	if err := root.WriteFile(temporary, content, 0o644); err != nil {
+		return err
+	}
+	return root.Rename(temporary, rel)
+}

@@ -1,0 +1,38 @@
+{{define "content"}}
+<h1>Settings</h1>
+{{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+<section class="panel"><h2>Status</h2>
+  <dl>
+    <dt>Media drive</dt><dd>{{if .StorageError}}<span class="badge no">Not ready</span> {{.StorageError}}{{else}}<span class="badge ok">Ready</span> {{bytes .Free}} free{{end}}</dd>
+    <dt>Folders</dt><dd><code>{{.MediaDir}}/Movies</code> and <code>{{.MediaDir}}/Audio</code>, inside the container</dd>
+    <dt>Database</dt><dd><span class="badge ok">Ready</span></dd>
+    <dt>Downloads</dt><dd>{{count .Jobs "active"}} running, {{count .Jobs "queued"}} waiting, {{count .Jobs "failed"}} failed</dd>
+  </dl>
+</section>
+<form class="panel" method="post" action="/settings"><h2>Downloads</h2>
+  <div class="row">
+    <label>Files per batch <input type="number" name="maxFiles" min="1" max="500" value="{{.Settings.MaxFilesPerBatch}}" required></label>
+    <label>Largest batch (GB) <input type="number" name="maxBatch" min="1" max="10000" value="{{.Settings.MaxBatchGB}}" required></label>
+    <label>Largest file (GB) <input type="number" name="maxFile" min="1" max="1000" value="{{.Settings.MaxFileGB}}" required></label>
+    <label>Always keep free (GB) <input type="number" name="minFree" min="1" max="10000" value="{{.Settings.MinFreeGB}}" required></label>
+    <label>Simultaneous downloads <input type="number" name="concurrent" min="1" max="4" value="{{.Settings.ConcurrentDownloads}}" required></label>
+    <label>Results per page <input type="number" name="results" min="6" max="100" value="{{.Settings.ResultsPerPage}}" required></label>
+    <label>Preferred video format <select name="video">{{$v := .Settings.VideoFormat}}{{range .VideoFormats}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>Preferred audio format <select name="audio">{{$a := .Settings.AudioFormat}}{{range .AudioFormats}}<option{{if eq . $a}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  </div>
+  <fieldset class="checks column"><legend>Sources</legend>{{$off := .Settings.DisabledProviders}}
+    {{range .Providers}}<label><input type="checkbox" name="provider" value="{{.ID}}"{{if not (has $off .ID)}} checked{{end}}> <span><strong>{{.Name}}</strong> {{.About}}</span></label>{{end}}
+  </fieldset>
+  <button type="submit">Save settings</button>
+</form>
+<form class="panel" method="post" action="/settings/password"><h2>Password</h2>
+  <div class="row">
+    <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
+    <label>New password <input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+    <label>Repeat new password <input type="password" name="confirm" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+  </div>
+  <button type="submit">Change password</button>
+</form>
+<form method="post" action="/logout"><button type="submit" class="quiet">Sign out</button></form>
+{{end}}

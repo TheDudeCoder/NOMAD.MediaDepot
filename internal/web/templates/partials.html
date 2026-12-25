@@ -1,0 +1,105 @@
+{{define "alert"}}<p class="alert" role="alert">{{.}}</p>{{end}}
+
+{{define "search-sections"}}{{range .}}
+<section class="source" hx-get="{{.URL}}" hx-trigger="load" hx-swap="outerHTML">
+  <h2>{{.Name}}</h2>
+  <p class="busy" role="status">Searching…</p>
+</section>{{end}}{{end}}
+
+{{define "search-result"}}
+{{if .First}}<section class="source" aria-label="{{.Provider.Name}}"><h2>{{.Provider.Name}}</h2>{{end}}
+{{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+{{if .Error}}<div class="alert" role="alert"><p>{{.Error}}</p>
+  <button type="button" class="quiet" hx-get="{{.RetryURL}}" hx-target="closest {{if .First}}.source{{else}}.alert{{end}}" hx-swap="outerHTML">Try again</button></div>
+{{else if .Page.Examined}}
+  <p class="count">{{if .First}}About {{.Page.Total}} matches at the source. {{end}}Showing {{len .Page.Items}} of {{.Page.Examined}} checked on this page{{if .Hidden}}; {{.Hidden}} shown under LibriVox instead{{end}}.</p>
+  {{if .Page.Items}}<ul class="cards">{{range .Page.Items}}{{template "card" .}}{{end}}</ul>
+  {{else if not .Hidden}}<p>Nothing on this page can be downloaded.{{if .MoreURL}} The next page may have more.{{end}}</p>{{end}}
+  {{if .MoreURL}}<button type="button" class="more quiet" hx-get="{{.MoreURL}}" hx-swap="outerHTML">Show more from {{.Provider.Name}}</button>{{end}}
+{{else if and .First (not .Note)}}<p>No matches. Try fewer words or wider filters.</p>{{end}}
+{{if .First}}</section>{{end}}
+{{end}}
+
+{{define "card"}}
+<li class="card{{if not .Rights.Eligible}} blocked{{end}}">
+  <div class="thumb" aria-hidden="true"><span>{{if eq .Kind "video"}}Film{{else}}Audio{{end}}</span>{{if .ThumbnailURL}}<img src="{{.ThumbnailURL}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{end}}</div>
+  <div class="info">
+    <h3>{{if .Rights.Eligible}}<label><input type="checkbox" name="pick" value="{{.ProviderID}}|{{.ID}}"> <span>{{.Title}}</span></label>{{else}}{{.Title}}{{end}}</h3>
+    <p class="meta">{{if .Year}}{{.Year}} · {{end}}{{if eq .Kind "video"}}Video{{else}}Audio{{end}}{{if .Creator}} · {{.Creator}}{{end}}</p>
+    <p class="meta">{{if .Reviews}}{{printf "%.1f" .Rating}} of 5, {{.Reviews}} review{{if ne .Reviews 1}}s{{end}}{{else}}Not rated{{end}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a></p>
+    <p><span class="badge {{if .Rights.Eligible}}ok{{else}}no{{end}}">{{.Rights.Label}}</span>{{if .Rights.Caution}} <span class="badge warn">Check rights</span>{{end}}</p>
+    <details><summary>Details</summary>
+      <p>{{.Rights.Reason}}</p>
+      {{if .Rights.Caution}}<p class="note">{{.Rights.Caution}}</p>{{end}}
+      {{if .Rights.LicenseURL}}<p><a href="{{.Rights.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a></p>{{end}}
+      {{if .Rights.Statement}}<p class="pre">{{.Rights.Statement}}</p>{{end}}
+      {{if .Description}}<p class="pre">{{.Description}}</p>{{end}}
+      {{if .Subjects}}<p class="meta">{{join .Subjects ", "}}</p>{{end}}
+    </details>
+  </div>
+</li>
+{{end}}
+
+{{define "review"}}
+{{if .Problem}}<p class="alert" role="alert">{{.Problem}} Downloads cannot start until this is fixed.</p>{{end}}
+<form hx-post="/downloads" hx-target="#review-message" id="review-form">
+  {{range .Items}}
+  <fieldset class="review-item">
+    <legend>{{.Title}}{{if .Year}} ({{.Year}}){{end}}</legend>
+    {{if .Error}}<p class="alert">{{.Error}}</p>{{else}}
+    <p><span class="badge ok">{{.Rights.Label}}</span> <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>
+      {{if .Rights.LicenseURL}}· <a href="{{.Rights.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a>{{end}}</p>
+    {{if .Narrator}}<p class="meta">Read by {{.Narrator}}</p>{{end}}
+    <p class="meta">{{.Rights.Reason}}</p>
+    {{if .Rights.Caution}}<p class="note">{{.Rights.Caution}}</p>{{end}}
+    <ul class="files">{{range .Files}}
+      <li><label><input type="checkbox" name="file" value="{{.Value}}" data-size="{{.Size}}"{{if .Checked}} checked{{end}}>
+        <span>{{if .Track}}{{.Track}}. {{end}}{{.Title}}</span>
+        <small>{{.Ext}}{{if .Format}}, {{.Format}}{{end}}{{if .Height}}, {{.Height}}p{{end}}{{if .Seconds}}, {{duration .Seconds}}{{end}}, {{if .Size}}{{bytes .Size}}{{else}}size unknown{{end}}</small></label></li>{{end}}
+    </ul>{{end}}
+  </fieldset>
+  {{end}}
+  <p class="total" id="review-total" role="status" data-limit="{{.Settings.MaxFilesPerBatch}}"></p>
+  {{if not .Problem}}<p class="meta">{{bytes .Free}} free on the media drive. {{.Settings.MinFreeGB}} GB of it is kept free.</p>{{end}}
+  <label class="confirm"><input type="checkbox" name="confirm" required>
+    <span>I have checked that I may copy these files where I live. The labels come from the sources, can be wrong, and are not a legal guarantee.</span></label>
+  <div id="review-message"></div>
+  <button type="submit"{{if .Problem}} disabled{{end}}>Download</button>
+</form>
+{{end}}
+
+{{define "download-list"}}
+<div id="downloads" hx-get="/downloads/list?page={{.PageNumber}}" hx-trigger="every {{.Interval}}" hx-swap="outerHTML">
+  {{if .Problem}}<p class="alert" role="alert">{{.Problem}} Waiting downloads start again when the drive returns.</p>
+  {{else}}<p class="meta">{{bytes .Free}} free on the media drive</p>{{end}}
+  <p class="count">{{count .Counts "active"}} downloading, {{count .Counts "queued"}} waiting, {{count .Counts "paused"}} paused, {{count .Counts "failed"}} failed, {{count .Counts "completed"}} completed</p>
+  <div class="actions">
+    {{if count .Counts "paused"}}<button type="button" class="quiet" id="resume-all" hx-post="/downloads/resume-all" hx-target="#downloads" hx-swap="outerHTML">Resume all</button>{{end}}
+    {{if or (count .Counts "completed") (count .Counts "canceled")}}<button type="button" class="quiet" id="clear" hx-post="/downloads/clear" hx-target="#downloads" hx-swap="outerHTML" hx-confirm="Remove completed and canceled entries from this list? Your media files are kept.">Clear finished entries</button>{{end}}
+  </div>
+  {{if not .Jobs}}<p class="empty">Nothing here yet. Choose something on the <a href="/">Discover</a> page.</p>{{end}}
+  <ul class="jobs">{{range .Jobs}}
+    <li class="job {{.State}}">
+      <h2>{{.Title}}</h2>
+      {{if ne .FileTitle .Title}}<p>{{.FileTitle}}</p>{{end}}
+      {{if and .Unfinished .Expected}}<progress max="{{.Expected}}" value="{{.Received}}" aria-label="Progress of {{.Title}}"></progress>
+      {{else if eq .State "active"}}<progress aria-label="Progress of {{.Title}}"></progress>{{end}}
+      <p class="meta"><strong class="state">{{.State}}</strong>
+        · {{if eq .State "completed"}}{{bytes .Received}}, {{date .CompletedAt}}{{else}}{{bytes .Received}} of {{if .Expected}}{{bytes .Expected}}{{else}}unknown size{{end}}{{if and (eq .State "active") .Speed}}, {{printf "%.1f" .MegabytesPerSecond}} MB/s{{end}}{{end}}</p>
+      {{if .Message}}<p class="note">{{.Message}}</p>{{end}}
+      <p class="meta path">{{.RelPath}}</p>
+      <p class="meta">{{.RightsLabel}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{if .LicenseURL}} · <a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a>{{end}}</p>
+      <div class="actions">
+        {{if or (eq .State "active") (eq .State "queued")}}<button type="button" class="quiet" id="pause-{{.ID}}" hx-post="/downloads/{{.ID}}/pause" hx-target="#downloads" hx-swap="outerHTML">Pause</button>{{end}}
+        {{if eq .State "paused"}}<button type="button" class="quiet" id="resume-{{.ID}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">Resume</button>{{end}}
+        {{if or (eq .State "failed") (eq .State "canceled")}}<button type="button" class="quiet" id="retry-{{.ID}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">Retry</button>{{end}}
+        {{if .Unfinished}}<button type="button" class="quiet danger" id="cancel-{{.ID}}" hx-post="/downloads/{{.ID}}/cancel" hx-target="#downloads" hx-swap="outerHTML" hx-confirm="Cancel this download and delete its unfinished file?">Cancel</button>{{end}}
+      </div>
+    </li>{{end}}
+  </ul>
+  {{if or .Previous .Next}}<nav class="actions" aria-label="Pages">
+    {{if .Previous}}<a href="/downloads?page={{.Previous}}">Newer</a>{{end}}
+    {{if .Next}}<a href="/downloads?page={{.Next}}">Older</a>{{end}}
+  </nav>{{end}}
+</div>
+{{end}}

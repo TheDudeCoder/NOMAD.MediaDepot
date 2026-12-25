@@ -1,0 +1,28 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"allowEval":false,"disableInheritance":true,"includeIndicatorStyles":false,"historyCacheSize":0,"timeout":90000}'>
+<title>{{.Title}} · Media Depot</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28"> Media Depot</a>
+  {{if not (or (eq .Page "login") (eq .Page "setup") (eq .Page "error"))}}
+  <nav aria-label="Main">
+    <a href="/"{{if eq .Page "discover"}} aria-current="page"{{end}}>Discover</a>
+    <a href="/downloads"{{if eq .Page "downloads"}} aria-current="page"{{end}}>Downloads</a>
+    <a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>Settings</a>
+  </nav>
+  {{end}}
+</header>
+<main id="main">{{template "content" .Data}}</main>
+<footer>Media Depot {{.Version}}. An independent companion, not affiliated with Project NOMAD or Jellyfin.</footer>
+</body>
+</html>{{end}}

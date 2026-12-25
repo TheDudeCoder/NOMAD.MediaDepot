@@ -1,0 +1,461 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/auth"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/config"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/discovery"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
+)
+
+const (
+	secret   = "a-long-enough-secret"
+	password = "correct horse"
+	content  = "synthetic media bytes"
+)
+
+type fake struct {
+	info  provider.Info
+	items []provider.Item
+	err   error
+	// last is the most recent search.
+	last provider.Criteria
+}
+
+func (f *fake) Info() provider.Info { return f.info }
+func (f *fake) Search(_ context.Context, c provider.Criteria) (provider.Page, error) {
+	f.last = c
+	return provider.Page{Items: f.items, Examined: len(f.items), Total: 60, HasMore: c.PageNumber == 1}, f.err
+}
+func (f *fake) Details(_ context.Context, id string) (provider.Item, error) {
+	for _, item := range f.items {
+		if item.ID == id {
+			return item, f.err
+		}
+	}
+	return provider.Item{}, provider.ErrNotFound
+}
+func (f *fake) Open(context.Context, provider.File, http.Header) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, ContentLength: int64(len(content)), Header: http.Header{"Content-Type": {"video/mp4"}}, Body: io.NopCloser(strings.NewReader(content))}, nil
+}
+
+func film(providerID, id string) provider.Item {
+	return provider.Item{
+		ProviderID: providerID, ID: id, Title: "Film <script>alert(1)</script> " + id, Kind: provider.Video, Year: 1950, SourceURL: "https://archive.org/details/" + id,
+		Rights: provider.Rights{Eligible: true, Label: "CC BY 3.0", Reason: "ok", LicenseURL: "http://creativecommons.org/licenses/by/3.0/"},
+		Files:  []provider.File{{ID: "a|b.mp4", Canonical: providerID + ":" + id, Group: "a", Title: "a", Ext: ".mp4", Size: int64(len(content))}},
+	}
+}
+
+type site struct {
+	t       *testing.T
+	server  *httptest.Server
+	browser *http.Client
+	web     *Server
+	one     *fake
+	two     *fake
+	dir     string
+}
+
+func newSite(t *testing.T) *site {
+	t.Helper()
+	t.Parallel()
+	both := []provider.Kind{provider.Video, provider.Audio}
+	blocked := film("one", "blocked")
+	blocked.Rights = provider.Rights{Label: "Rights unknown", Reason: "no license"}
+	duplicate := film("one", "twin")
+	duplicate.BetterProvider = "two"
+	s := &site{t: t, dir: t.TempDir(),
+		one: &fake{info: provider.Info{ID: "one", Name: "One", Kinds: both, HasRatings: true, ImageHosts: []string{"https://img.example"}}, items: []provider.Item{film("one", "good"), blocked, duplicate}},
+		two: &fake{info: provider.Info{ID: "two", Name: "Two", Kinds: both[1:]}, items: []provider.Item{film("two", "twin")}},
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, media.MarkerFile), []byte("d"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	db, err := store.Open(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := auth.New(t.Context(), db, secret, bcrypt.MinCost, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drive := media.NewDrive(s.dir, "d")
+	drive.FreeSpace = func(string) (int64, error) { return 1 << 40, nil }
+	providers := []provider.Provider{s.one, s.two}
+	s.web = &Server{
+		Config: config.Config{MediaDir: s.dir, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}, Version: "test", Store: db, Drive: drive, Auth: accounts,
+		Discovery: discovery.New(providers), Downloads: download.NewManager(db, drive, providers, log), AllProviders: []provider.Info{s.one.info, s.two.info}, Log: log,
+	}
+	handler, err := s.web.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.server = httptest.NewServer(handler)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.web.Downloads.Run(ctx); close(done) }()
+	t.Cleanup(func() { s.server.Close(); cancel(); <-done; db.Close() })
+	jar, _ := cookiejar.New(nil)
+	s.browser = &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return s
+}
+
+// do sends a request as the browser would, with form as the body of a POST.
+func (s *site) do(method, target string, form url.Values, header ...string) (*http.Response, string) {
+	s.t.Helper()
+	req, err := http.NewRequest(method, s.server.URL+target, strings.NewReader(form.Encode()))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	resp, err := s.browser.Do(req)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return resp, string(body)
+}
+
+func (s *site) get(target string) string {
+	s.t.Helper()
+	resp, body := s.do("GET", target, nil)
+	if resp.StatusCode != 200 {
+		s.t.Fatalf("GET %s: %d %s", target, resp.StatusCode, body)
+	}
+	return body
+}
+
+func (s *site) signIn() {
+	s.t.Helper()
+	resp, body := s.do("POST", "/setup", url.Values{"secret": {secret}, "username": {"me"}, "password": {password}, "confirm": {password}})
+	if resp.StatusCode != http.StatusSeeOther {
+		s.t.Fatalf("setup: %d %s", resp.StatusCode, body)
+	}
+}
+
+func contains(t *testing.T, body string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
+	}
+}
+
+func lacks(t *testing.T, body string, unwanted ...string) {
+	t.Helper()
+	for _, u := range unwanted {
+		if strings.Contains(body, u) {
+			t.Errorf("unexpected %q in:\n%s", u, body)
+		}
+	}
+}
+
+func TestEverythingNeedsLogin(t *testing.T) {
+	s := newSite(t)
+	paths := []struct{ method, path string }{
+		{"GET", "/"}, {"GET", "/search?q=x"}, {"GET", "/search/one?q=x"}, {"POST", "/review"}, {"GET", "/downloads"}, {"GET", "/downloads/list"}, {"POST", "/downloads"},
+		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/settings"}, {"POST", "/settings"},
+		{"POST", "/settings/password"}, {"POST", "/logout"}, {"GET", "/unknown"},
+	}
+	for _, want := range []string{"/setup", "/login"} {
+		for _, p := range paths {
+			resp, _ := s.do(p.method, p.path, nil)
+			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != want {
+				t.Errorf("%s %s: %d to %q, want %s", p.method, p.path, resp.StatusCode, resp.Header.Get("Location"), want)
+			}
+		}
+		s.signIn2nd(want)
+	}
+	if resp, _ := s.do("GET", "/downloads/list", nil, "HX-Request", "true"); resp.Header.Get("HX-Redirect") != "/login" {
+		t.Error("an expired page does not lead to the login")
+	}
+}
+
+// signIn2nd completes setup with another browser, so this one stays anonymous.
+func (s *site) signIn2nd(stage string) {
+	if stage != "/setup" {
+		return
+	}
+	mine := s.browser.Jar
+	s.browser.Jar, _ = cookiejar.New(nil)
+	s.signIn()
+	s.browser.Jar = mine
+}
+
+func TestSetupAndLogin(t *testing.T) {
+	s := newSite(t)
+	form := url.Values{"secret": {"wrong"}, "username": {"thief"}, "password": {password}, "confirm": {password}}
+	if resp, body := s.do("POST", "/setup", form); resp.StatusCode != 422 || !strings.Contains(body, "secret is not correct") {
+		t.Errorf("setup with a wrong secret: %d", resp.StatusCode)
+	}
+	form = url.Values{"secret": {secret}, "username": {"me"}, "password": {password}, "confirm": {"other"}}
+	if resp, body := s.do("POST", "/setup", form); resp.StatusCode != 422 || !strings.Contains(body, "not the same") {
+		t.Errorf("mismatched passwords: %d", resp.StatusCode)
+	}
+	s.signIn()
+	contains(t, s.get("/"), "Discover", "One", "Two")
+	if resp, _ := s.do("POST", "/logout", nil); resp.Header.Get("Location") != "/login" {
+		t.Error("logout")
+	}
+	if resp, _ := s.do("GET", "/", nil); resp.StatusCode != http.StatusSeeOther {
+		t.Error("still signed in")
+	}
+	if resp, _ := s.do("POST", "/login", url.Values{"username": {"me"}, "password": {"nope"}}); resp.StatusCode != http.StatusUnauthorized {
+		t.Error("wrong password accepted")
+	}
+	resp, _ := s.do("POST", "/login", url.Values{"username": {"me"}, "password": {password}})
+	cookie := resp.Header.Get("Set-Cookie")
+	if resp.StatusCode != http.StatusSeeOther || !strings.Contains(cookie, "HttpOnly") || !strings.Contains(cookie, "SameSite=Strict") || strings.Contains(cookie, "Secure") {
+		t.Errorf("login: %d, cookie %s", resp.StatusCode, cookie)
+	}
+}
+
+func TestCrossSiteRequestsAreRefused(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	for _, header := range [][]string{{"Origin", "http://evil.example"}, {"Sec-Fetch-Site", "cross-site"}, {"Origin", "null"}} {
+		if resp, _ := s.do("POST", "/downloads/clear", url.Values{}, header...); resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%v: %d", header, resp.StatusCode)
+		}
+	}
+	if resp, _ := s.do("POST", "/downloads/clear", url.Values{}, "Origin", s.server.URL); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("own origin: %d", resp.StatusCode)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	s := newSite(t)
+	resp, _ := s.do("GET", "/setup", nil)
+	policy := resp.Header.Get("Content-Security-Policy")
+	contains(t, policy, "default-src 'none'", "script-src 'self'", "img-src 'self' https://img.example", "frame-ancestors 'none'")
+	lacks(t, policy, "unsafe")
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("nosniff missing")
+	}
+}
+
+func TestPagesAreSelfContained(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	for _, page := range []string{"/", "/downloads", "/settings"} {
+		lacks(t, s.get(page), `src="http`, `rel="stylesheet" href="http`, "<script>", " style=", " onclick=")
+	}
+	for _, asset := range []string{"/static/app.css", "/static/app.js", "/static/htmx.min.js", "/static/icon.svg"} {
+		s.get(asset)
+	}
+	// Without this, results land in the target of the form around them.
+	contains(t, s.get("/"), `"disableInheritance":true`)
+}
+
+func TestSearch(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	const query = "provider=one&provider=two&q=noir&kind="
+	contains(t, s.get("/search?"+query), "/search/one?", "/search/two?")
+	video := s.get("/search?" + query + "video")
+	contains(t, video, "/search/one?")
+	lacks(t, video, "/search/two?") // audio only
+
+	body := s.get("/search/one?" + query)
+	contains(t, body, `value="one|good"`, "&lt;script&gt;alert(1)", "Rights unknown", "Show more from One", "1 shown under LibriVox instead", "page=2")
+	lacks(t, body, "<script>", `value="one|blocked"`, `value="one|twin"`)
+	contains(t, s.get("/search/one?provider=one&q=noir"), `value="one|twin"`) // the better provider was not searched
+
+	last := s.get("/search/one?page=2&" + query)
+	lacks(t, last, "Show more", "<section")
+
+	for _, bad := range []string{"q=", "q=x&from=abc", "q=x&from=1990&to=1950", "q=x&rating=9", "q=x&rating=NaN", "q=" + strings.Repeat("x", 300), "q=%22%28%29"} {
+		contains(t, s.get("/search?provider=one&"+bad), `role="alert"`)
+	}
+	contains(t, s.get("/search/nope?q=x"), "not available")
+}
+
+func TestRatingFilterIsHonest(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	s.two.last = provider.Criteria{}
+	contains(t, s.get("/search/two?q=x&provider=two&rating=4"), "Not searched")
+	if s.two.last.Keywords != "" {
+		t.Error("searched a source that cannot satisfy the filter")
+	}
+	contains(t, s.get("/search/two?q=x&provider=two&rating=4&unrated=on"), "do not apply", "two|twin")
+	contains(t, s.get("/search/one?q=x&rating=4"), "one|good")
+	if s.one.last.MinRating != 4 {
+		t.Errorf("%+v", s.one.last)
+	}
+}
+
+func TestOneFailingSourceDoesNotHideOthers(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	s.one.err = &url.Error{Op: "Get", URL: "https://secret.example/token", Err: errors.New("dial tcp: no such host")}
+	body := s.get("/search/one?q=x&provider=one")
+	contains(t, body, "could not be reached", "Try again")
+	lacks(t, body, "secret.example")
+	contains(t, s.get("/search/two?q=x&provider=two"), "two|twin")
+}
+
+func TestSearchSelectDownload(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	_, body := s.do("POST", "/review", url.Values{"pick": {"one|good", "one|blocked", "one|missing"}})
+	contains(t, body, `value="one|good|a|b.mp4"`, "checked", "Rights unknown: no license", "Not found at the source", "not a legal guarantee")
+	lacks(t, body, `value="one|blocked|`)
+
+	choice := url.Values{"file": {"one|good|a|b.mp4"}}
+	_, body = s.do("POST", "/downloads", choice, "HX-Request", "true")
+	contains(t, body, "Confirm")
+	choice.Set("confirm", "on")
+	resp, _ := s.do("POST", "/downloads", choice, "HX-Request", "true")
+	if got := resp.Header.Get("HX-Redirect"); got != "/downloads?added=1&skipped=0" {
+		t.Fatalf("redirect %q", got)
+	}
+	contains(t, s.get("/downloads?added=1&skipped=0"), "1 added to the queue")
+
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(s.get("/downloads/list"), "1 completed") {
+		if time.Now().After(deadline) {
+			t.Fatal(s.get("/downloads/list"))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	folder := filepath.Join(s.dir, "Movies", "Film script alert(1) script good (1950) [good]")
+	got, err := os.ReadFile(filepath.Join(folder, "Film script alert(1) script good (1950).mp4"))
+	if err != nil || string(got) != content {
+		t.Fatalf("%q, %v", got, err)
+	}
+	for _, name := range []string{"movie.nfo", "source.json", "attribution.txt"} {
+		if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
+			t.Error(err)
+		}
+	}
+
+	// The history needs no internet, and clearing it keeps the media.
+	s.one.err, s.two.err = errors.New("offline"), errors.New("offline")
+	contains(t, s.get("/downloads"), "Film &lt;script&gt;", "completed")
+	_, body = s.do("POST", "/downloads/clear", url.Values{}, "HX-Request", "true")
+	contains(t, body, "Nothing here yet")
+	if _, err := os.Stat(folder); err != nil {
+		t.Error("clearing the list deleted media")
+	}
+}
+
+func TestEnqueueRefusals(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	for _, file := range []string{"one|blocked|a|b.mp4", "one|good|other.mp4", "nope|good|x", "one|missing|x", "garbage"} {
+		resp, body := s.do("POST", "/downloads", url.Values{"confirm": {"on"}, "file": {file}}, "HX-Request", "true")
+		if resp.Header.Get("HX-Redirect") != "" || !strings.Contains(body, `role="alert"`) {
+			t.Errorf("%s was queued: %s", file, body)
+		}
+	}
+	if err := s.web.Store.SaveSettings(t.Context(), func() store.Settings { d := store.DefaultSettings(); d.DisabledProviders = []string{"one"}; return d }()); err != nil {
+		t.Fatal(err)
+	}
+	_, body := s.do("POST", "/downloads", url.Values{"confirm": {"on"}, "file": {"one|good|a|b.mp4"}}, "HX-Request", "true")
+	contains(t, body, "turned off in Settings")
+	lacks(t, s.get("/"), `value="one"`)
+}
+
+func TestSettings(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	form := url.Values{"maxFiles": {"5"}, "maxBatch": {"6"}, "maxFile": {"7"}, "minFree": {"8"}, "concurrent": {"4"}, "results": {"30"}, "video": {".webm"}, "audio": {".exe"}, "provider": {"two"}}
+	if resp, _ := s.do("POST", "/settings", form); resp.StatusCode != http.StatusSeeOther {
+		t.Fatal(resp.StatusCode)
+	}
+	got, _ := s.web.Store.Settings(t.Context())
+	if got.MaxFilesPerBatch != 5 || got.ConcurrentDownloads != 4 || got.VideoFormat != ".webm" || got.AudioFormat != ".mp3" || len(got.DisabledProviders) != 1 {
+		t.Errorf("%+v", got)
+	}
+	form.Set("concurrent", "50")
+	if resp, body := s.do("POST", "/settings", form); resp.StatusCode != 422 || !strings.Contains(body, "between 1 and 4") {
+		t.Error("the hard cap was not enforced")
+	}
+	resp, _ := s.do("POST", "/settings/password", url.Values{"current": {password}, "password": {"another password"}, "confirm": {"another password"}})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Error(resp.StatusCode)
+	}
+	contains(t, s.get("/settings?saved=password"), "Password changed")
+}
+
+func TestHealth(t *testing.T) {
+	s := newSite(t)
+	s.get("/health/live")
+	s.get("/health/ready")
+	if err := os.Remove(filepath.Join(s.dir, media.MarkerFile)); err != nil {
+		t.Fatal(err)
+	}
+	s.get("/health/live") // a missing drive must not restart the container
+	resp, body := s.do("GET", "/health/ready", nil)
+	if resp.StatusCode != http.StatusServiceUnavailable || strings.Contains(body, s.dir) {
+		t.Errorf("%d %q", resp.StatusCode, body)
+	}
+	s.signIn()
+	contains(t, s.get("/settings"), "Not ready", "disconnected")
+	contains(t, s.get("/downloads"), "disconnected")
+}
+
+func TestClientAddress(t *testing.T) {
+	s := newSite(t)
+	for _, tc := range []struct {
+		remote, forwarded, proto, ip string
+		secure                       bool
+	}{
+		{"192.168.1.9:1", "1.1.1.1", "https", "192.168.1.9", false}, // not a trusted proxy
+		{"10.0.0.2:1", "6.6.6.6, 192.168.1.7", "https", "192.168.1.7", true},
+		{"10.0.0.2:1", "192.168.1.7, 10.0.0.3", "http", "192.168.1.7", false},
+		{"10.0.0.2:1", "junk", "", "10.0.0.2", false},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = tc.remote
+		r.Header.Set("X-Forwarded-For", tc.forwarded)
+		r.Header.Set("X-Forwarded-Proto", tc.proto)
+		if ip, secure := s.web.client(r); ip.String() != tc.ip || secure != tc.secure {
+			t.Errorf("%+v: got %s, %v", tc, ip, secure)
+		}
+	}
+}
+
+func TestLargeBodiesAreRefused(t *testing.T) {
+	s := newSite(t)
+	resp, err := http.Post(s.server.URL+"/login", "application/x-www-form-urlencoded", bytes.NewReader(make([]byte, 2*maxBody)))
+	if err == nil {
+		resp.Body.Close()
+		if resp.StatusCode < 400 {
+			t.Error(resp.StatusCode)
+		}
+	}
+}

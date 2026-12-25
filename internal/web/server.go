@@ -1,0 +1,387 @@
+// Package web serves the user interface.
+package web
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/auth"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/config"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/discovery"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
+)
+
+//go:embed static templates
+var assets embed.FS
+
+const (
+	sessionCookie = "media-depot"
+	maxBody       = 1 << 20
+)
+
+var errPasswordMismatch = errors.New("The two passwords are not the same.") //nolint:staticcheck // user-facing
+
+// Server holds what the handlers need.
+type Server struct {
+	Config    config.Config
+	Version   string
+	Store     *store.Store
+	Drive     *media.Drive
+	Auth      *auth.Service
+	Discovery *discovery.Service
+	Downloads *download.Manager
+	// AllProviders includes disabled ones, for the settings page.
+	AllProviders []provider.Info
+	Log          *slog.Logger
+
+	pages map[string]*template.Template
+}
+
+// Handler builds the complete HTTP handler.
+func (s *Server) Handler() (http.Handler, error) {
+	if err := s.parseTemplates(); err != nil {
+		return nil, err
+	}
+	static, err := fs.Sub(assets, "static")
+	if err != nil {
+		return nil, err
+	}
+
+	private := http.NewServeMux()
+	private.HandleFunc("GET /{$}", s.discover)
+	private.HandleFunc("GET /search", s.search)
+	private.HandleFunc("GET /search/{provider}", s.searchProvider)
+	private.HandleFunc("POST /review", s.review)
+	private.HandleFunc("GET /downloads", s.downloads)
+	private.HandleFunc("GET /downloads/list", s.downloadList)
+	private.HandleFunc("POST /downloads", s.enqueue)
+	private.HandleFunc("POST /downloads/resume-all", s.resumeAll)
+	private.HandleFunc("POST /downloads/clear", s.clearFinished)
+	private.HandleFunc("POST /downloads/{id}/{action}", s.changeJob)
+	private.HandleFunc("GET /settings", s.settings)
+	private.HandleFunc("POST /settings", s.saveSettings)
+	private.HandleFunc("POST /settings/password", s.changePassword)
+	private.HandleFunc("POST /logout", s.logout)
+
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(time.Hour, http.FileServerFS(static))))
+	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("GET /health/ready", s.ready)
+	mux.HandleFunc("GET /setup", s.setupForm)
+	mux.HandleFunc("POST /setup", s.setup)
+	mux.HandleFunc("GET /login", s.loginForm)
+	mux.HandleFunc("POST /login", s.login)
+	mux.Handle("/", s.requireLogin(private))
+
+	// Refuses state-changing requests that another website makes the browser send.
+	csrf := http.NewCrossOriginProtection()
+	return s.recoverPanics(s.secureHeaders(csrf.Handler(http.MaxBytesHandler(mux, maxBody)))), nil
+}
+
+func (s *Server) parseTemplates() error {
+	funcs := template.FuncMap{
+		"bytes":    formatBytes,
+		"duration": formatDuration,
+		"date":     func(t time.Time) string { return t.Local().Format("2 Jan 2006, 15:04") },
+		"count":    func(m map[store.State]int, state string) int { return m[store.State(state)] },
+		"join":     strings.Join,
+		"has":      func(list []string, v string) bool { return slices.Contains(list, v) },
+	}
+	s.pages = map[string]*template.Template{}
+	for _, name := range []string{"discover", "downloads", "settings", "login", "setup", "error"} {
+		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/partials.html", "templates/"+name+".html")
+		if err != nil {
+			return err
+		}
+		s.pages[name] = t
+	}
+	return nil
+}
+
+type pageData struct {
+	Title   string
+	Page    string
+	Version string
+	Data    any
+}
+
+func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
+	s.render(w, r, status, name, "layout", pageData{Title: title, Page: name, Version: s.Version, Data: data})
+}
+
+func (s *Server) partial(w http.ResponseWriter, r *http.Request, block string, data any) {
+	s.render(w, r, http.StatusOK, "discover", block, data)
+}
+
+// render writes only complete pages, so an error never leaves half a page.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page, block string, data any) {
+	var buf bytes.Buffer
+	if err := s.pages[page].ExecuteTemplate(&buf, block, data); err != nil {
+		s.Log.ErrorContext(r.Context(), "Could not render a page", "page", page, "block", block, "error", err)
+		http.Error(w, "Something went wrong.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
+}
+
+// fail reports an unexpected internal error without revealing its details.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if r.Context().Err() != nil {
+		return // the browser went away
+	}
+	s.Log.Error("Request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	if isHTMX(r) {
+		s.partial(w, r, "alert", "Something went wrong. The application log has details.")
+		return
+	}
+	s.page(w, r, http.StatusInternalServerError, "error", "Something went wrong", nil)
+}
+
+func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
+
+// redirect works for normal and HTMX requests.
+func redirect(w http.ResponseWriter, r *http.Request, to string) {
+	if isHTMX(r) {
+		w.Header().Set("HX-Redirect", to)
+		return
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+func (s *Server) requireLogin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setUp, err := s.Auth.IsSetUp(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !setUp {
+			redirect(w, r, "/setup")
+			return
+		}
+		ok := false
+		if cookie, cookieErr := r.Cookie(sessionCookie); cookieErr == nil {
+			if ok, err = s.Auth.Valid(r.Context(), cookie.Value); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+		if !ok {
+			redirect(w, r, "/login")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) secureHeaders(next http.Handler) http.Handler {
+	var images []string
+	for _, p := range s.AllProviders {
+		for _, host := range p.ImageHosts {
+			if !slices.Contains(images, host) {
+				images = append(images, host)
+			}
+		}
+	}
+	policy := "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' " + strings.Join(images, " ") +
+		"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", policy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				s.fail(w, r, fmt.Errorf("panic: %v", v))
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func cacheFor(d time.Duration, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(d.Seconds())))
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if s.Store.Ping(ctx) != nil || s.Drive.Check() != nil {
+		http.Error(w, "not ready", http.StatusServiceUnavailable)
+		return
+	}
+	fmt.Fprintln(w, "ready")
+}
+
+// client returns the browser's address and whether it used HTTPS. Forwarding
+// headers count only when a trusted proxy sent them.
+func (s *Server) client(r *http.Request) (netip.Addr, bool) {
+	remote, _ := netip.ParseAddrPort(r.RemoteAddr)
+	ip := remote.Addr().Unmap()
+	trusted := func(a netip.Addr) bool {
+		return slices.ContainsFunc(s.Config.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(a) })
+	}
+	if !trusted(ip) {
+		return ip, r.TLS != nil
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for _, hop := range slices.Backward(hops) {
+		addr, err := netip.ParseAddr(strings.TrimSpace(hop))
+		if err != nil {
+			break
+		}
+		if ip = addr.Unmap(); !trusted(ip) {
+			break
+		}
+	}
+	return ip, r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, token string) {
+	_, secure := s.client(r)
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: token, Path: "/", MaxAge: int(auth.SessionLength.Seconds()),
+		HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+type loginData struct{ Error, UserName string }
+
+func (s *Server) setupForm(w http.ResponseWriter, r *http.Request) {
+	if done, err := s.Auth.IsSetUp(r.Context()); err != nil {
+		s.fail(w, r, err)
+	} else if done {
+		redirect(w, r, "/login")
+	} else {
+		s.page(w, r, http.StatusOK, "setup", "Set up", loginData{})
+	}
+}
+
+func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
+	ip, _ := s.client(r)
+	name := r.FormValue("username")
+	var token string
+	err := errPasswordMismatch
+	if r.FormValue("password") == r.FormValue("confirm") {
+		token, err = s.Auth.SetUp(r.Context(), ip, r.FormValue("secret"), name, r.FormValue("password"))
+	}
+	if err != nil {
+		s.page(w, r, http.StatusUnprocessableEntity, "setup", "Set up", loginData{s.userMessage(err), name})
+		return
+	}
+	s.Log.Info("Administrator account created", "ip", ip)
+	s.startSession(w, r, token)
+	redirect(w, r, "/")
+}
+
+func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
+	if done, err := s.Auth.IsSetUp(r.Context()); err != nil {
+		s.fail(w, r, err)
+	} else if !done {
+		redirect(w, r, "/setup")
+	} else {
+		s.page(w, r, http.StatusOK, "login", "Sign in", loginData{})
+	}
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	ip, _ := s.client(r)
+	name := r.FormValue("username")
+	token, err := s.Auth.Login(r.Context(), ip, name, r.FormValue("password"))
+	if err != nil {
+		s.Log.Warn("Sign-in failed", "ip", ip)
+		s.page(w, r, http.StatusUnauthorized, "login", "Sign in", loginData{s.userMessage(err), name})
+		return
+	}
+	s.startSession(w, r, token)
+	redirect(w, r, "/")
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		if err := s.Auth.Logout(r.Context(), cookie.Value); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	redirect(w, r, "/login")
+}
+
+// userMessage returns text that is safe and useful to show, logging anything unexpected.
+func (s *Server) userMessage(err error) string {
+	for _, known := range []error{auth.ErrWrongSecret, auth.ErrWrongLogin, auth.ErrThrottled, auth.ErrWeakPassword, auth.ErrBadUserName, auth.ErrAlreadySetUp, errPasswordMismatch} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	var refused *provider.RefusedError
+	var unavailable *media.UnavailableError
+	var rejected *download.RejectedError
+	switch {
+	case errors.As(err, &refused), errors.As(err, &unavailable), errors.As(err, &rejected):
+		return err.Error()
+	case errors.Is(err, provider.ErrNotFound):
+		return "Not found at the source."
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The source took too long to answer. Try again."
+	}
+	var network *url.Error
+	if errors.As(err, &network) {
+		return "The source could not be reached. Check the internet connection, then try again."
+	}
+	s.Log.Error("Unexpected error", "error", err)
+	return "Something went wrong. The application log has details."
+}
+
+func formatBytes(n int64) string {
+	if n < 1000 {
+		return fmt.Sprintf("%d B", max(n, 0))
+	}
+	value, unit := float64(n), 0
+	for value >= 1000 && unit < 4 {
+		value /= 1000
+		unit++
+	}
+	format := "%.1f %s"
+	if value >= 100 {
+		format = "%.0f %s"
+	}
+	return fmt.Sprintf(format, value, []string{"B", "KB", "MB", "GB", "TB"}[unit])
+}
+
+func formatDuration(seconds float64) string {
+	d := time.Duration(seconds) * time.Second
+	if d >= time.Hour {
+		return fmt.Sprintf("%d h %02d min", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return fmt.Sprintf("%d:%02d min", int(d.Minutes()), int(d.Seconds())%60)
+}

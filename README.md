@@ -1,0 +1,85 @@
+# Media Depot
+
+*Discover. Download. Enjoy offline.*
+
+Media Depot is a small self-hosted web app that finds films and audio you may legally keep, and saves them in folders that Jellyfin understands. It runs as one container, by itself or as a custom app in [Project NOMAD](https://github.com/Crosstalk-Solutions/project-nomad). It is an independent project, not affiliated with Project NOMAD or Jellyfin.
+
+- Searches the **Internet Archive**, **LibriVox** and the **Library of Congress**. No API keys or accounts.
+- Only offers files whose metadata shows an approved license or a US government publisher, and saves that evidence next to each file.
+- Pauses, resumes and verifies downloads, also after a power cut.
+- Refuses to write anything unless it recognizes your media drive.
+
+> **Check the rights yourself.** Sources often let uploaders choose the license label, and some labels are wrong. Media Depot shows these claims; it does not verify them or give legal advice.
+
+## Install
+
+| | |
+|---|---|
+| Project NOMAD | [docs/nomad-installation.md](docs/nomad-installation.md) |
+| Docker Compose | below |
+
+You need Docker on Linux (amd64 or arm64). Until the first release is published, Compose builds the image from this repository.
+
+```bash
+# 1. A config folder and a media folder that the container's user (1000) can write to
+sudo mkdir -p /srv/media-depot/config
+sudo chown 1000:1000 /srv/media-depot/config /mnt/your-drive/media
+
+# 2. Mark the drive, so Media Depot can recognize it
+echo "my-media-drive" | sudo tee /mnt/your-drive/media/.media-depot-destination
+
+# 3. Settings
+cp .env.example .env    # then edit .env; use the same drive name as in step 2
+
+# 4. Start
+docker compose up -d --build
+```
+
+Open `http://your-server:8600`, enter your setup secret and create your account.
+
+## Settings
+
+| Variable | Purpose |
+|---|---|
+| `MEDIA_DEPOT_DESTINATION_ID` | Required for downloads. Must match the text in `.media-depot-destination` on the drive. |
+| `MEDIA_DEPOT_SETUP_SECRET` | At least 12 characters, used once to create the account. If unset, a random one is written to the log. |
+| `MEDIA_DEPOT_TRUSTED_PROXIES` | Optional. IP addresses or ranges of your HTTPS reverse proxy. |
+| `TZ` | Optional. Time zone for dates in the interface, such as `America/Chicago`. |
+
+Batch size, file size, free space to keep, simultaneous downloads, formats and sources are set in the app under **Settings**.
+
+## Jellyfin
+
+Give Jellyfin the same host folder, then add two libraries and scan them:
+
+- `Movies` as content type **Movies**
+- `Audio` as content type **Music**, or **Books** if you mainly save audiobooks
+
+Jellyfin does all playback. Internet access is needed only to search and download; saved files and the download history work offline.
+
+## What you will and won't find
+
+- Many Internet Archive items have no license field. They are visible when you turn off "Only show titles that can be downloaded", but stay blocked.
+- Music is blocked, because sources do not state the rights to both composition and recording.
+- Few Library of Congress items qualify, because its usual rights statement is not specific to an item. See [docs/provider-capabilities.md](docs/provider-capabilities.md).
+
+## Security
+
+Use Media Depot on a trusted home network, and do not expose it to the internet. Plain HTTP does not encrypt your password; for that, put an HTTPS reverse proxy in front, keep the original `Host` header, and set `MEDIA_DEPOT_TRUSTED_PROXIES`. See [SECURITY.md](SECURITY.md).
+
+## Development
+
+Go 1.27 or newer. There is no other build step.
+
+```bash
+go test ./...
+docker build -t media-depot:dev . && scripts/smoke-test.sh media-depot:dev
+```
+
+To add a source, implement the `Provider` interface in [internal/provider/provider.go](internal/provider/provider.go) and add it to the list in [cmd/media-depot/main.go](cmd/media-depot/main.go).
+
+More: [operations](docs/operations.md) · [status and test results](docs/implementation-status.md) · [NOMAD compatibility](docs/NOMAD_INTEGRATION.md) · [changelog](CHANGELOG.md)
+
+## License
+
+Not chosen yet. MIT is proposed and awaits the owner's decision. Until a `LICENSE` file is added, normal copyright applies. The bundled [htmx](https://htmx.org) 2.0.11 is under the Zero-Clause BSD license.

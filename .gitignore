@@ -1,2 +1,5 @@
-bin/
-obj/
+/bin/
+/data/
+.env
+*.test
+*.out

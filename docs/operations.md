@@ -1,0 +1,77 @@
+# Operations
+
+## Back up and restore
+
+Everything except your media is in the config folder: `mediadepot.db` and its `-wal` and `-shm` companions. To copy the database safely while the app runs:
+
+```bash
+docker exec media-depot /media-depot backup /config/backups/manual.db
+```
+
+Under NOMAD the container is called `nomad_custom_media_depot`. The command does not overwrite an existing file. Copy the result somewhere else, since a backup on the same drive does not help if the drive fails.
+
+To restore, stop the app, then:
+
+```bash
+cd /path/to/config
+rm -f mediadepot.db-wal mediadepot.db-shm
+cp backups/manual.db mediadepot.db
+sudo chown 1000:1000 mediadepot.db
+```
+
+## Upgrade and roll back
+
+Upgrades change the database only when needed, and first save a copy as `backups/schema-….db`. An older version refuses to open a newer database. To go back, install the old image version and restore that copy.
+
+## Forgotten password
+
+Stop the app and back up the config folder. Then delete the account with any SQLite tool, start the app, and run setup again with your setup secret. Your history stays.
+
+```bash
+sqlite3 mediadepot.db "DELETE FROM admin; DELETE FROM sessions;"
+```
+
+## Interrupted downloads
+
+| Event | Result |
+|---|---|
+| Connection lost | Retried up to four times, continuing where it stopped, then marked failed |
+| Restart or power cut | Paused; choose **Resume all** |
+| Drive missing or full | Running downloads pause. Waiting ones start when the drive is back. |
+| Source changed the file | Starts over |
+| Wrong size or checksum | Discarded and marked failed |
+
+If you reconnect a drive while the container runs, restart the container. Docker does not pass new mounts to running containers by default.
+
+Media Depot never deletes or overwrites finished media. **Cancel** deletes only that download's unfinished file. Unfinished files are in `.media-depot-partial` on the media drive.
+
+## Health and logs
+
+- `/health/live` says whether the app runs. Docker's health check uses it.
+- `/health/ready` returns 503 when the database or media drive is unavailable. Use it for monitoring.
+- Logs are JSON on standard output, with a `job` ID on download messages. The Compose file limits them to 30 MB; elsewhere, set limits in Docker's `daemon.json`.
+
+## Resource use
+
+Measured on 24 December 2026 in a Linux container on a desktop PC, limited to 256 MB and 1 CPU:
+
+| | Target | Measured |
+|---|---|---|
+| Memory, idle | under 50 MB | 8 MB |
+| Memory, two downloads | under 100 MB | 12 MB |
+| Highest memory seen, during searches and downloads | under 100 MB | 15 MB |
+| Processor, idle | near zero | 0.00% |
+| Start until ready | under 2 s | 0.43 s |
+| Image size, amd64 | under 50 MB | 15.4 MB |
+| Image size, arm64 | under 50 MB | 14.5 MB |
+
+A benchmark on Windows moved and verified a 64 MB file at 319 MB/s using 0.4 MB of memory allocations. In practice your connection or drive is the limit. Low-powered hardware has not been measured. To repeat the benchmark: `go test ./internal/download -run '^$' -bench . -benchtime 5x`.
+
+## Releases
+
+1. Update `CHANGELOG.md` and the versions in `compose.yaml` and `docs/nomad-installation.md`.
+2. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The Release workflow tests, builds for amd64 and arm64, and publishes to GHCR with an SBOM. It refuses to replace an existing version.
+4. After the first release, open the package on GitHub and set **Package settings → Change visibility** to public. NOMAD cannot pull a private image.
+
+Dependabot proposes updates weekly. The image contains no operating system packages, so `govulncheck`, which runs on every change, covers its program code. After a Go security release, update the Go version and publish a new patch version.

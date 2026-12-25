@@ -1,0 +1,40 @@
+{{define "content"}}
+<h1>Discover</h1>
+<p class="lead">Find films and audio you may keep, and save them for offline use.</p>
+<form id="search" class="panel" hx-get="/search" hx-target="#results" hx-sync="this:replace">
+  <div class="row">
+    <label class="grow">Keywords <input type="search" name="q" maxlength="200" placeholder="film noir, old time radio, gardening" autofocus></label>
+    <label>Type <select name="kind"><option value="">All media</option><option value="video">Video</option><option value="audio">Audio</option></select></label>
+    <button type="submit">Search</button>
+  </div>
+  <fieldset class="checks"><legend>Sources</legend>
+    {{range .Providers}}<label title="{{.About}}"><input type="checkbox" name="provider" value="{{.ID}}" checked> {{.Name}}</label>{{end}}
+  </fieldset>
+  <label class="check"><input type="checkbox" name="downloadable" checked> Only show titles that can be downloaded</label>
+  <details><summary>More filters</summary>
+    <div class="row">
+      <label>Genre or subject <input name="genre" maxlength="200"></label>
+      <label>From year <input type="number" name="from" min="1000" max="9999"></label>
+      <label>To year <input type="number" name="to" min="1000" max="9999"></label>
+      <label>Lowest rating <input type="number" name="rating" min="0" max="5" step="0.5"></label>
+      <label>Fewest reviews <input type="number" name="reviews" min="0"></label>
+      <label>Sort by <select name="sort"><option value="relevance">Relevance</option><option value="rating">Rating</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="popularity">Downloads at the source</option></select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="unrated"> Include unrated titles, which cannot be checked against the rating and review filters</label>
+    <ul class="meta">{{range .Providers}}<li><strong>{{.Name}}:</strong> {{if .HasRatings}}{{.RatingNote}}{{else}}No ratings or reviews.{{end}} Year: {{.YearNote}}</li>{{end}}</ul>
+  </details>
+</form>
+<form id="picks" hx-post="/review" hx-target="#review-body">
+  <div id="results" aria-live="polite"></div>
+  <div class="tray" id="tray" hidden>
+    <span id="picked" role="status"></span>
+    <button type="button" class="quiet" id="pick-all">Select all shown</button>
+    <button type="button" class="quiet" id="pick-none">Clear</button>
+    <button type="submit" id="open-review">Download selected</button>
+  </div>
+</form>
+<dialog id="review" aria-labelledby="review-title">
+  <div class="dialog-head"><h2 id="review-title">Check before downloading</h2><button type="button" class="quiet" id="close-review">Close</button></div>
+  <div id="review-body"></div>
+</dialog>
+{{end}}

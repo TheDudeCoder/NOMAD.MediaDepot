@@ -1,0 +1,283 @@
+package media
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
+)
+
+func newDrive(t *testing.T) (*Drive, string) {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, MarkerFile), "drive-1\n")
+	d := NewDrive(dir, "drive-1")
+	d.FreeSpace = func(string) (int64, error) { return 1 << 40, nil }
+	return d, dir
+}
+
+func write(t *testing.T, file, content string) {
+	t.Helper()
+	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(content), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, file string) string {
+	t.Helper()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func unavailable(err error) bool {
+	_, ok := errors.AsType[*UnavailableError](err)
+	return ok
+}
+
+func partial(t *testing.T, d *Drive, id, content string) {
+	t.Helper()
+	f, err := d.OpenPartial(id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(content); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+}
+
+func TestDriveIsRecognized(t *testing.T) {
+	d, dir := newDrive(t)
+	if err := d.Check(); err != nil {
+		t.Fatal(err)
+	}
+	for name, breakIt := range map[string]func(*Drive, string){
+		"no ID configured": func(d *Drive, _ string) { d.id = "" },
+		"wrong marker":     func(_ *Drive, dir string) { write(t, filepath.Join(dir, MarkerFile), "drive-2") },
+		"huge marker":      func(_ *Drive, dir string) { write(t, filepath.Join(dir, MarkerFile), strings.Repeat("x", 5000)) },
+		"missing marker":   func(_ *Drive, dir string) { os.Remove(filepath.Join(dir, MarkerFile)) },
+		"missing folder":   func(d *Drive, _ string) { d.dir += "-gone" },
+	} {
+		d, dir := newDrive(t)
+		breakIt(d, dir)
+		if err := d.Check(); !unavailable(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := d.OpenPartial("job", 0); !unavailable(err) {
+			t.Errorf("%s: a partial file could be written: %v", name, err)
+		}
+		if name == "missing marker" {
+			// An empty mount point must stay empty: no files on the boot drive.
+			if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+				t.Errorf("wrote to an unrecognized folder: %v", entries)
+			}
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(dir, partialDir))
+	if len(entries) != 0 {
+		t.Error("the write test left files behind")
+	}
+}
+
+func TestRequireSpace(t *testing.T) {
+	d, _ := newDrive(t)
+	d.FreeSpace = func(string) (int64, error) { return 100, nil }
+	if err := d.Require(100); err != nil {
+		t.Error(err)
+	}
+	if err := d.Require(101); !unavailable(err) {
+		t.Error("a full drive was accepted", err)
+	}
+	d.FreeSpace = func(string) (int64, error) { return 0, errors.New("x") }
+	if err := d.Require(0); !unavailable(err) {
+		t.Error("unknown free space was accepted", err)
+	}
+	if n, err := freeSpace(t.TempDir()); err != nil || n <= 0 {
+		t.Errorf("freeSpace = %d, %v", n, err)
+	}
+}
+
+func TestPublish(t *testing.T) {
+	d, dir := newDrive(t)
+	partial(t, d, "a", "new")
+	if err := d.Publish("a", "Movies/Film/Film.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(dir, "Movies/Film/Film.mp4")); got != "new" {
+		t.Error(got)
+	}
+	// Never overwrite, also when only the case differs.
+	partial(t, d, "b", "other")
+	if err := d.Publish("b", "Movies/Film/FILM.MP4"); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("overwrote a file: %v", err)
+	}
+	if got := read(t, filepath.Join(dir, "Movies/Film/Film.mp4")); got != "new" {
+		t.Error(got)
+	}
+	for _, rel := range []string{"../out.mp4", "Movies/../../out.mp4", "/abs/out.mp4"} {
+		if err := d.Publish("b", rel); err == nil {
+			t.Errorf("published to %s", rel)
+		}
+	}
+}
+
+func TestLinksAreRefused(t *testing.T) {
+	d, dir := newDrive(t)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "Movies")); err != nil {
+		t.Skip("this system does not allow creating links:", err)
+	}
+	partial(t, d, "a", "x")
+	if err := d.Publish("a", "Movies/Film/Film.mp4"); err == nil {
+		t.Error("followed a link out of the drive")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Error("wrote outside the drive")
+	}
+	inside := filepath.Join(dir, "elsewhere")
+	if err := errors.Join(os.Mkdir(inside, 0o755), os.Symlink("elsewhere", filepath.Join(dir, "Audio"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Publish("a", "Audio/x.mp3"); err == nil {
+		t.Error("followed a link inside the drive")
+	}
+	os.Remove(filepath.Join(dir, MarkerFile))
+	write(t, filepath.Join(outside, "m"), "drive-1")
+	if err := os.Symlink(filepath.Join(outside, "m"), filepath.Join(dir, MarkerFile)); err != nil {
+		t.Fatal(err)
+	}
+	if d.Check() == nil {
+		t.Error("accepted a linked marker")
+	}
+}
+
+func TestPartialOffsets(t *testing.T) {
+	d, _ := newDrive(t)
+	partial(t, d, "a", "0123456789")
+	f, err := d.OpenPartial("a", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("X"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if n, err := d.PartialSize("a"); n != 5 || err != nil {
+		t.Errorf("size %d, %v", n, err)
+	}
+	if err := errors.Join(d.RemovePartial("a"), d.RemovePartial("a")); err != nil {
+		t.Error(err)
+	}
+	if n, err := d.PartialSize("a"); n != 0 || err != nil {
+		t.Errorf("size %d, %v", n, err)
+	}
+}
+
+func TestSafeName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Plain (1950)": "Plain (1950)", "../../etc/passwd": "etc passwd", `a<b>:"c"|d?*`: "a b c d", "...": "Untitled", "": "Untitled",
+		"CON": "_CON", "com1.txt": "_com1.txt", "Console": "Console", "trailing. ": "trailing", "tab\tnew\nline": "tab new line",
+		"Amélie 日本": "Amélie 日本", "right\u202eleft": "right left", "\x00": "Untitled", ".hidden": "hidden",
+	} {
+		if got := SafeName(in, 100); got != want {
+			t.Errorf("SafeName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := SafeName(strings.Repeat("日", 100), 90); len(got) > 90 || strings.ContainsRune(got, '\uFFFD') {
+		t.Errorf("bad truncation: %q", got)
+	}
+}
+
+func film() (provider.Item, provider.File) {
+	f := provider.File{ID: "f.mp4", Group: "f.mpg", Title: "f", Ext: ".mp4", URL: "https://archive.org/download/x/f.mp4"}
+	return provider.Item{
+		ProviderID: "internet-archive", ID: "x-1", Title: `Tom & "Jerry" <1>`, Kind: provider.Video, Year: 1950, Description: "a\x01b ]]> & c",
+		Subjects: []string{"Crime & Noir"}, SourceURL: "https://archive.org/details/x-1", Files: []provider.File{f},
+		Rights: provider.Rights{Eligible: true, Label: "CC BY 3.0", LicenseURL: "http://creativecommons.org/licenses/by/3.0/"},
+	}, f
+}
+
+func TestPathFor(t *testing.T) {
+	item, f := film()
+	if got := PathFor(item, f); got != "Movies/Tom & Jerry 1 (1950) [x-1]/Tom & Jerry 1 (1950).mp4" {
+		t.Error(got)
+	}
+	item.Year = 0
+	other := provider.File{ID: "g.mp4", Group: "g", Title: "Other", Ext: ".mp4"}
+	item.Files = append(item.Files, other)
+	a, b := PathFor(item, f), PathFor(item, other)
+	if filepath.Dir(a) == filepath.Dir(b) || !strings.HasPrefix(b, "Movies/Other [x-1-") {
+		t.Errorf("films share a folder: %s, %s", a, b)
+	}
+	book := provider.Item{ID: "b", Title: "Book", Kind: provider.Audio}
+	if got := PathFor(book, provider.File{Title: "01 - One", Track: 1, Ext: ".mp3"}); got != "Audio/Book [b]/01 - One.mp3" {
+		t.Error(got)
+	}
+	if got := PathFor(book, provider.File{Title: "39 Steps", Track: 2, Ext: ".mp3"}); got != "Audio/Book [b]/02 - 39 Steps.mp3" {
+		t.Error(got)
+	}
+	if got := Alternative("Audio/B/x.mp3", "id"); !strings.HasPrefix(got, "Audio/B/x - ") || !strings.HasSuffix(got, ".mp3") {
+		t.Error(got)
+	}
+}
+
+func TestSidecars(t *testing.T) {
+	d, dir := newDrive(t)
+	item, f := film()
+	folder := filepath.Join(dir, "Movies/F")
+	if err := d.WriteSidecars(item, f, "Movies/F/F.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	var nfo movie
+	if err := xml.Unmarshal([]byte(read(t, filepath.Join(folder, "movie.nfo"))), &nfo); err != nil {
+		t.Fatal(err)
+	}
+	if nfo.Title != item.Title || nfo.Year != 1950 || nfo.Genres[0] != "Crime & Noir" || nfo.Director != "" || !strings.Contains(nfo.Plot, "]]> & c") {
+		t.Errorf("nfo: %+v", nfo)
+	}
+	if strings.Contains(read(t, filepath.Join(folder, "movie.nfo")), "<director>") {
+		t.Error("invented a director")
+	}
+	if text := read(t, filepath.Join(folder, "attribution.txt")); !strings.Contains(text, item.Rights.LicenseURL) || !strings.Contains(text, item.SourceURL) {
+		t.Error(text)
+	}
+
+	// A second file joins source.json; the user's edits elsewhere survive.
+	write(t, filepath.Join(folder, "movie.nfo"), "mine")
+	f.ID = "g.mp4"
+	for range 2 {
+		if err := d.WriteSidecars(item, f, "Movies/F/G.mp4"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var s source
+	if err := json.Unmarshal([]byte(read(t, filepath.Join(folder, "source.json"))), &s); err != nil || len(s.Files) != 2 || s.RightsLabel != "CC BY 3.0" {
+		t.Errorf("source: %+v, %v", s, err)
+	}
+	if read(t, filepath.Join(folder, "movie.nfo")) != "mine" {
+		t.Error("overwrote a user's file")
+	}
+	for _, foreign := range []string{`{"a":1}`, "not json", ""} {
+		write(t, filepath.Join(folder, "source.json"), foreign)
+		if err := d.WriteSidecars(item, f, "Movies/F/G.mp4"); err != nil || read(t, filepath.Join(folder, "source.json")) != foreign {
+			t.Errorf("replaced a foreign source.json %q: %v", foreign, err)
+		}
+	}
+
+	item.Kind = provider.Audio
+	if err := d.WriteSidecars(item, f, "Audio/A/1.mp3"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Audio/A/movie.nfo")); err == nil {
+		t.Error("wrote movie metadata for audio")
+	}
+}

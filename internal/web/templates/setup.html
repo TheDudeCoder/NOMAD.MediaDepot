@@ -1,0 +1,11 @@
+{{define "content"}}
+<form class="panel narrow" method="post" action="/setup"><h1>Set up Media Depot</h1>
+  <p>Create the account you will use to sign in. The setup secret is the value of <code>MEDIA_DEPOT_SETUP_SECRET</code>. If you did not set one, the application log shows a one-time secret.</p>
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+  <label>Setup secret <input type="password" name="secret" autocomplete="off" required autofocus></label>
+  <label>User name <input name="username" value="{{.UserName}}" autocomplete="username" maxlength="50" required></label>
+  <label>Password, at least 10 characters <input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+  <label>Repeat password <input type="password" name="confirm" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+  <button type="submit">Create account</button>
+</form>
+{{end}}

@@ -1,0 +1,30 @@
+# Optional standalone setup. NOMAD users: see docs/nomad-installation.md instead.
+services:
+  media-depot:
+    image: ghcr.io/thedudecoder/media-depot:0.1.0
+    build: .
+    container_name: media-depot
+    restart: unless-stopped
+    ports:
+      - "8600:8080"
+    environment:
+      MEDIA_DEPOT_DESTINATION_ID: ${MEDIA_DEPOT_DESTINATION_ID:?set it in .env}
+      MEDIA_DEPOT_SETUP_SECRET: ${MEDIA_DEPOT_SETUP_SECRET:-}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - type: bind
+        source: ${CONFIG_PATH:?set it in .env}
+        target: /config
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${MEDIA_PATH:?set it in .env}
+        target: /media
+        bind: { create_host_path: false }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
