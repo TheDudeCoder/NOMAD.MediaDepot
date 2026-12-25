@@ -24,7 +24,13 @@ var mediaTypes = map[string]string{
 
 type librarySection struct {
 	Name   string
-	Titles []media.Title
+	Titles []libraryTitle
+}
+
+// libraryTitle has only the files that match the search. All counts every file.
+type libraryTitle struct {
+	media.Title
+	All int
 }
 
 type libraryRow struct {
@@ -35,7 +41,7 @@ type libraryRow struct {
 type libraryData struct {
 	Query, Problem, Notice string
 	Sections               []librarySection
-	Total                  int
+	Total, Files           int
 	Size                   int64
 	CanRemove              bool
 	Previous, Next         int
@@ -46,16 +52,23 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("removed") != "" {
 		data.Notice = "Deleted. Jellyfin forgets it after its next library scan."
 	}
-	titles, err := s.Drive.Library()
+	saved, err := s.Drive.Library()
 	if err != nil {
 		data.Problem = s.userMessage(err)
 	}
-	titles = slices.DeleteFunc(titles, func(t media.Title) bool { return !matches(t, data.Query) })
-	data.Total = len(titles)
-	for _, t := range titles {
+	var titles []libraryTitle
+	for _, t := range saved {
+		all := len(t.Files)
+		t.Files = matching(t, data.Query)
+		if len(t.Files) == 0 {
+			continue
+		}
+		titles = append(titles, libraryTitle{t, all})
+		data.Files += len(t.Files)
 		data.Size += t.Size()
 	}
-	slices.SortStableFunc(titles, func(a, b media.Title) int { return s.sourceOrder(a) - s.sourceOrder(b) })
+	data.Total = len(titles)
+	slices.SortStableFunc(titles, func(a, b libraryTitle) int { return s.sourceOrder(a.Title) - s.sourceOrder(b.Title) })
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	page = max(1, min(page, (len(titles)+titlesPerPage-1)/titlesPerPage))
 	data.Previous = page - 1
@@ -64,7 +77,7 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, t := range titles[min(len(titles), (page-1)*titlesPerPage):min(len(titles), page*titlesPerPage)] {
 		name := "Other sources"
-		if i := s.sourceOrder(t); i < len(s.AllProviders) {
+		if i := s.sourceOrder(t.Title); i < len(s.AllProviders) {
 			name = s.AllProviders[i].Name
 		}
 		if n := len(data.Sections); n == 0 || data.Sections[n-1].Name != name {
@@ -86,10 +99,14 @@ func (s *Server) sourceOrder(t media.Title) int {
 	return i
 }
 
-func matches(t media.Title, query string) bool {
+// matching returns all files if the title or its creator matches, otherwise the files that do.
+func matching(t media.Title, query string) []media.SavedFile {
 	query = strings.ToLower(query)
 	contains := func(text string) bool { return strings.Contains(strings.ToLower(text), query) }
-	return contains(t.Name) || contains(t.Creator) || slices.ContainsFunc(t.Files, func(f media.SavedFile) bool { return contains(f.Name) })
+	if contains(t.Name) || contains(t.Creator) {
+		return t.Files
+	}
+	return slices.DeleteFunc(t.Files, func(f media.SavedFile) bool { return !contains(f.Name) })
 }
 
 // savedFile serves a file for playing, or as a download. Browsers ask for ranges to skip ahead.

@@ -639,7 +639,7 @@ func TestLibrary(t *testing.T) {
 	contains(t, page, "<h2>One</h2>", "Save a copy to this device", `aria-label="Delete 02 - Next"`)
 	lacks(t, page, "<h2>Two</h2>", "Other sources")
 	contains(t, s.get("/library?q=NEXT"), "Tales")
-	contains(t, s.get("/library?q=nothing"), "0 titles")
+	contains(t, s.get("/library?q=nothing"), "0 files match")
 	contains(t, s.get("/library?page=99"), "Tales")
 	contains(t, s.get("/downloads"), "Play in Library")
 
@@ -671,6 +671,33 @@ func TestLibrary(t *testing.T) {
 	if resp, _ := s.do("GET", target, nil); resp.StatusCode != http.StatusNotFound {
 		t.Error("a deleted file still plays")
 	}
+}
+
+func TestLibrarySearch(t *testing.T) {
+	title := func() media.Title {
+		return media.Title{Name: "Radio", Creator: "CBS", Files: []media.SavedFile{{Name: "Death in the Stars"}, {Name: "The Follower"}, {Name: "Flowers of Death"}}}
+	}
+	for query, want := range map[string]int{"": 3, "radio": 3, "cbs": 3, "DEATH": 2, "follower": 1, "nothing": 0} {
+		if got := matching(title(), query); len(got) != want {
+			t.Errorf("%q found %v, want %d files", query, got, want)
+		}
+	}
+	s := newSite(t)
+	found := title()
+	found.Files = matching(found, "death")
+	page := func(files []media.SavedFile, query string) string {
+		found.Files = files
+		var out strings.Builder
+		data := libraryData{Query: query, Total: 1, Files: len(files), CanRemove: true, Sections: []librarySection{{"Source", []libraryTitle{{found, 3}}}}}
+		if err := s.web.pages["library"].ExecuteTemplate(&out, "content", data); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	filtered := page(found.Files, "death")
+	contains(t, filtered, "2 files match", "2 of 3 files", "<details open>", "Flowers of Death", "Show all")
+	lacks(t, filtered, "Follower", "Delete all") // it would delete files that are not shown
+	contains(t, page(title().Files, ""), "<details>", "Delete all 3 files")
 }
 
 func TestLibraryWithoutLogin(t *testing.T) {

@@ -7,22 +7,22 @@
   <label class="grow">Find in your library <input type="search" name="q" value="{{.Query}}" maxlength="200"></label>
   <button type="submit">Find</button>
 </form>
-<p class="count">{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}, {{bytes .Size}}</p>
+<p class="count">{{if .Query}}{{.Files}} {{if eq .Files 1}}file matches{{else}}files match{{end}} “{{.Query}}”{{if .Files}}, {{bytes .Size}}{{end}} · <a href="/library">Show all</a>{{else}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}, {{bytes .Size}}{{end}}</p>
 {{else if not .Problem}}<p class="empty">Nothing here yet. Choose something on the <a href="/">Discover</a> page.</p>{{end}}
-{{$remove := .CanRemove}}
+{{$remove := .CanRemove}}{{$query := .Query}}
 {{range .Sections}}<section><h2>{{.Name}}</h2>
   <div class="panel saved">{{range .Titles}}
     {{if eq (len .Files) 1}}<div class="track">{{$file := index .Files 0}}{{template "play" $file}}
-      <div class="name"><strong>{{.Name}}</strong>{{if and (ne .Kind "video") (ne $file.Name .Name)}} {{$file.Name}}{{end}}
+      <div class="name"><strong>{{.Name}}</strong>{{if and (or (ne .Kind "video") (gt .All 1)) (ne $file.Name .Name)}} {{$file.Name}}{{end}}
         <p class="meta">{{template "about" .}} · {{template "origin" .}}</p></div>
       {{template "actions" row $file $remove}}</div>
-    {{else}}<details><summary><strong>{{.Name}}</strong>
+    {{else}}<details{{if $query}} open{{end}}><summary><strong>{{.Name}}</strong>
       <span class="meta">{{template "about" .}}</span></summary>
       <p class="meta">{{template "origin" .}}</p>
       {{range .Files}}<div class="track">{{template "play" .}}
         <div class="name">{{.Name}} <span class="meta">{{bytes .Size}}</span></div>
         {{template "actions" row . $remove}}</div>
-      {{end}}{{if $remove}}<form hx-post="/library/remove" hx-confirm="Permanently delete all {{len .Files}} files of “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="quiet danger">Delete all {{len .Files}} files</button></form>{{end}}
+      {{end}}{{if and $remove (eq (len .Files) .All)}}<form hx-post="/library/remove" hx-confirm="Permanently delete all {{len .Files}} files of “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="quiet danger">Delete all {{len .Files}} files</button></form>{{end}}
     </details>{{end}}{{end}}
   </div>
 </section>{{end}}
@@ -37,7 +37,7 @@
 </section>
 {{end}}
 
-{{define "about"}}{{if eq .Kind "video"}}Film{{else}}Audio{{end}} · {{with .Creator}}{{.}} · {{end}}{{if gt (len .Files) 1}}{{len .Files}} files, {{end}}{{bytes .Size}}{{end}}
+{{define "about"}}{{if eq .Kind "video"}}Film{{else}}Audio{{end}} · {{with .Creator}}{{.}} · {{end}}{{if gt .All 1}}{{if ne (len .Files) .All}}{{len .Files}} of {{end}}{{.All}} files, {{end}}{{bytes .Size}}{{end}}
 
 {{define "origin"}}{{if .LicenseURL}}<a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">{{.RightsLabel}}</a>{{else}}{{.RightsLabel}}{{end}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{end}}
 
