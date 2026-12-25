@@ -13,17 +13,16 @@
 {{range .Sections}}<section><h2>{{.Name}}</h2>
   <div class="panel saved">{{range .Titles}}
     {{if eq (len .Files) 1}}<div class="track">{{$file := index .Files 0}}{{template "play" $file}}
-      <div class="name">{{template "kind" .}} <strong>{{.Name}}</strong>{{if and (or (ne .Kind "video") (gt .All 1)) (ne $file.Name .Name)}} {{$file.Name}}{{end}}
-        <p class="meta">{{template "about" .}}</p>
-        <details><summary class="meta">Details</summary>{{template "details" .}}</details></div>
+      <div class="name"><strong>{{.Name}}</strong>{{if and (or (ne .Kind "video") (gt .All 1)) (ne $file.Name .Name)}} {{$file.Name}}{{end}}
+        <details><summary class="meta">{{template "kind" .}} {{template "about" .}} · <span class="link">Details</span></summary>{{template "details" .}}</details></div>
       {{template "actions" row $file $remove}}</div>
-    {{else}}<details{{if $query}} open{{end}}><summary>{{template "kind" .}} <strong>{{.Name}}</strong>
-      <span class="meta">{{template "about" .}}</span></summary>
-      {{template "details" .}}
+    {{else}}<details{{if $query}} open{{end}}><summary class="track"><span class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+        <span class="name"><strong>{{.Name}}</strong><br><span class="meta">{{template "kind" .}} {{template "about" .}}</span></span></summary>
+      <div class="inside">{{template "details" .}}
       {{range .Files}}<div class="track">{{template "play" .}}
         <div class="name">{{.Name}} <span class="meta">{{bytes .Size}}</span></div>
         {{template "actions" row . $remove}}</div>
-      {{end}}{{if and $remove (eq (len .Files) .All)}}<form hx-post="/library/remove" hx-confirm="Permanently delete all {{len .Files}} files of “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="quiet danger">Delete all {{len .Files}} files</button></form>{{end}}
+      {{end}}{{if and $remove (eq (len .Files) .All)}}<form hx-post="/library/remove" hx-confirm="Permanently delete all {{len .Files}} files of “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="quiet danger">Delete all {{len .Files}} files</button></form>{{end}}</div>
     </details>{{end}}{{end}}
   </div>
 </section>{{end}}

@@ -91,14 +91,16 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .files span { flex: 1; overflow-wrap: anywhere; }
 .saved { padding: .3rem 1rem; }
 .saved > * + * { border-top: 1px solid var(--line); }
-.saved summary { padding: .6rem 0; overflow-wrap: anywhere; }
-.saved details[open] { padding-bottom: .8rem; }
-.track { display: flex; gap: .3rem; align-items: center; padding: .25rem 0; border-radius: .4rem; }
+.track { display: flex; gap: .3rem; align-items: center; padding: .4rem 0; }
 .track:hover { background: var(--bg); }
 .track .name { flex: 1; min-width: 0; margin: 0 .4rem; overflow-wrap: anywhere; }
-.track .name p { margin: 0; }
 .track:has(details[open]) { align-items: start; }
-.track summary { padding: .1rem 0; }
+.track summary { padding: 0; list-style: none; }
+.track summary::-webkit-details-marker { display: none; }
+.track .link { color: var(--link); text-decoration: underline; }
+summary.track .icon { border: 1px solid var(--line); }
+details[open] > summary.track > .icon svg { transform: rotate(90deg); }
+.inside { margin-left: 3.45rem; padding-bottom: .8rem; }
 .about { max-width: 48rem; padding: .3rem 0 .6rem; }
 .about dl { margin-top: .5rem; gap: .1rem 1rem; }
 .kind { color: var(--soft); border: 1px solid var(--soft); }
@@ -126,6 +128,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0;
 dt { font-weight: 600; }
 dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 34rem) {
+  .inside { margin-left: 0; }
   .top nav a { padding: .5rem; }
   dl { grid-template-columns: 1fr; }
   .tray button { flex: 1 1 8rem; }
