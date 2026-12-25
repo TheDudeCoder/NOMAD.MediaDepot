@@ -329,11 +329,15 @@ func TestPagesAreSelfContained(t *testing.T) {
 	for _, page := range []string{"/", "/downloads", "/settings"} {
 		lacks(t, s.get(page), `src="http`, `rel="stylesheet" href="http`, "<script>", " style=", " onclick=")
 	}
-	for _, asset := range []string{"/static/app.css", "/static/app.js", "/static/htmx.min.js", "/static/icon.svg"} {
+	for _, asset := range []string{"/static/app.css", "/static/app.js", "/static/theme.js", "/static/htmx.min.js", "/static/icon.svg"} {
 		s.get(asset)
 	}
 	// Without this, results land in the target of the form around them.
 	contains(t, s.get("/"), `"disableInheritance":true`)
+}
+
+func TestFooter(t *testing.T) {
+	contains(t, newSite(t).get("/setup"), "version test", "Night Ops", "Day Ops", "/static/theme.js?v=test")
 }
 
 func TestSearch(t *testing.T) {

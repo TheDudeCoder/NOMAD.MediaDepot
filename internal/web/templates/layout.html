@@ -6,9 +6,10 @@
 <meta name="htmx-config" content='{"allowEval":false,"disableInheritance":true,"includeIndicatorStyles":false,"historyCacheSize":0,"timeout":90000}'>
 <title>{{.Title}} · Media Depot</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/app.css">
-<script src="/static/htmx.min.js" defer></script>
-<script src="/static/app.js" defer></script>
+<link rel="stylesheet" href="/static/app.css?v={{.Version}}">
+<script src="/static/theme.js?v={{.Version}}"></script>
+<script src="/static/htmx.min.js?v={{.Version}}" defer></script>
+<script src="/static/app.js?v={{.Version}}" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -23,6 +24,13 @@
   {{end}}
 </header>
 <main id="main">{{template "content" .Data}}</main>
-<footer>Media Depot {{.Version}}. An independent companion, not affiliated with Project NOMAD or Jellyfin.</footer>
+<footer>
+  <button type="button" class="theme">
+    <span class="to-night"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z"/></svg> Night Ops</span>
+    <span class="to-day"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg> Day Ops</span>
+  </button>
+  <p>Media Depot version {{.Version}}</p>
+  <p>An independent companion, not affiliated with Project NOMAD or Jellyfin.</p>
+</footer>
 </body>
 </html>{{end}}

@@ -8,7 +8,7 @@ Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
 - Media drive protection, Jellyfin layout, metadata files
 - Account setup, optional no-login mode, sessions, throttling, cross-site protection
-- Discover, Downloads and Settings pages for desktop and phone
+- Discover, Downloads and Settings pages for desktop and phone, with Day Ops and Night Ops themes
 - Container, smoke test, CI and release workflows, documentation
 
 ## Test results
@@ -32,7 +32,6 @@ The browser test was run by hand and is not part of CI.
 - Real arm64 and low-powered hardware
 - A live Library of Congress download; its files were tested with fixtures only
 - First release on GHCR
-- The owner's choice of license
 
 ## Decisions
 

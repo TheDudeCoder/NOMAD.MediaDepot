@@ -42,7 +42,7 @@ In NOMAD, open **Supply Depot** and choose **Add Custom App**.
 
 | Field | Value |
 |---|---|
-| Docker Image | `ghcr.io/thedudecoder/media-depot:0.1.0` |
+| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0` |
 | Display Name | `Media Depot` |
 | Category | Media |
 | Port Mappings | Container port `8080`, host port as suggested, for example `8600` |

@@ -6,13 +6,19 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
-ARG TARGETOS TARGETARCH VERSION=dev
+ARG TARGETOS TARGETARCH VERSION=1.0.0-dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/media-depot ./cmd/media-depot
+# The licenses of everything compiled into the program.
+COPY LICENSE /out/licenses/LICENSE
+RUN mkdir /out/licenses/go && cp /usr/local/go/LICENSE /out/licenses/go/ && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/media-depot | sort -u | \
+    while read -r path dir; do mkdir -p "/out/licenses/$path" && cp "$dir"/LICENSE* "/out/licenses/$path/" || exit 1; done
 
-# Nothing but the program and the TLS root certificates.
+# Nothing but the program, licenses and the TLS root certificates.
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /out/licenses /licenses
 COPY --from=build /out/media-depot /media-depot
 # A soft limit: makes Go return memory to the system early on small machines.
 ENV GOMEMLIMIT=64MiB

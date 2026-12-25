@@ -1,7 +1,7 @@
 # Optional standalone setup. NOMAD users: see docs/nomad-installation.md instead.
 services:
   media-depot:
-    image: ghcr.io/thedudecoder/media-depot:0.1.0
+    image: ghcr.io/thedudecoder/media-depot:1.0.0
     build: .
     container_name: media-depot
     restart: unless-stopped

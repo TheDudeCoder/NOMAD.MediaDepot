@@ -8,6 +8,7 @@ Media Depot is a small self-hosted web app that finds films and audio you may le
 - Only offers files whose metadata shows an approved license or a US government publisher, and saves that evidence next to each file.
 - Pauses, resumes and verifies downloads, also after a power cut.
 - Refuses to write anything unless it recognizes your media drive.
+- Has NOMAD's Day Ops (light) and Night Ops (dark) themes. Switch at the bottom of any page; each browser remembers its own choice.
 
 > **Check the rights yourself.** Sources often let uploaders choose the license label, and some labels are wrong. Media Depot shows these claims; it does not verify them or give legal advice.
 
@@ -83,4 +84,4 @@ More: [operations](docs/operations.md) · [status and test results](docs/impleme
 
 ## License
 
-Not chosen yet. MIT is proposed and awaits the owner's decision. Until a `LICENSE` file is added, normal copyright applies. The bundled [htmx](https://htmx.org) 2.0.11 is under the Zero-Clause BSD license.
+[MIT](LICENSE). The bundled [htmx](https://htmx.org) 2.0.11 is under the Zero-Clause BSD license. The container image has the licenses of all included Go modules in `/licenses`.
