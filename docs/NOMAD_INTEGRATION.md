@@ -41,10 +41,10 @@ Use v1.36.1 or newer. It blocks more system folders and symbolic-link tricks whe
 
 | Check | Docker, amd64 | Docker, arm64 | NOMAD v1.35.3 | NOMAD v1.36.1 |
 |---|---|---|---|---|
-| Starts as user 1000 with two mounts | Passed | Passed, emulated | Pending | Pending |
-| Setup, sign-in, health check | Passed | Passed, emulated | Pending | Pending |
-| Data survives a new container | Passed | Passed, emulated | Pending | Pending |
-| Leaves an unrecognized drive empty | Passed | Passed, emulated | Pending | Pending |
+| Starts as user 1000 with two mounts | Passed | Passed | Pending | Pending |
+| Setup, sign-in, health check | Passed | Passed | Pending | Pending |
+| Data survives a new container | Passed | Passed | Pending | Pending |
+| Leaves an unrecognized drive empty | Passed | Passed | Pending | Pending |
 | Live search and download | Passed | Not run | Pending | Pending |
 | Kill during download, then resume | Passed | Not run | Pending | Pending |
 | Install form, tile, logs, stats | n/a | n/a | Pending | Pending |

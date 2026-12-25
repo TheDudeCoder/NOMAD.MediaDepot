@@ -17,7 +17,7 @@ Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced
 |---|---|
 | `gofmt`, `go vet`, `go test`, `go test -race` | Pass on Linux; download tests repeated five times with the race detector |
 | `govulncheck` | No vulnerabilities found |
-| Container smoke test | Pass on amd64, and on arm64 under emulation |
+| Container smoke test | Pass on amd64 and arm64, both on native GitHub runners |
 | Compose file | Pass: starts healthy, second result page, database backup, refuses a missing folder on Linux |
 | Browser test in Chromium against live sources | Pass: setup, search, review, download, phone layout |
 | Container killed during a live download | Resumed at byte 1,785,368; checksums matched |
@@ -29,7 +29,7 @@ The browser test was run by hand and is not part of CI.
 - Installation on a real NOMAD, following [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md#finishing-the-test-on-a-nomad-system)
 - Jellyfin scanning and playing the saved files
 - Physically unplugging a drive; tests simulate it by removing the marker file
-- Real arm64 and low-powered hardware
+- Low-powered hardware, such as a Raspberry Pi
 - A live Library of Congress download; its files were tested with fixtures only
 - First release on GHCR
 
