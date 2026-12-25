@@ -45,11 +45,12 @@ Use v1.36.1 or newer. It blocks more system folders and symbolic-link tricks whe
 | Setup, sign-in, health check | Passed | Passed | Pending | Pending |
 | Data survives a new container | Passed | Passed | Pending | Pending |
 | Leaves an unrecognized drive empty | Passed | Passed | Pending | Pending |
-| Live search and download | Passed | Not run | Pending | Pending |
+| Live search and download | Passed | Not run | Passed | Pending |
 | Kill during download, then resume | Passed | Not run | Pending | Pending |
 | Install form, tile, account setup | n/a | n/a | Passed | Pending |
 | Logs, stats | n/a | n/a | Pending | Pending |
-| Update, edit, delete | n/a | n/a | Pending | Pending |
+| Update to a new version | n/a | n/a | Passed | Pending |
+| Delete and reinstall | n/a | n/a | Pending | Pending |
 | Jellyfin shows the files | Not run | Not run | Pending | Pending |
 
 ## Finishing the test on a NOMAD system

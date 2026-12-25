@@ -617,6 +617,8 @@ func TestLibrary(t *testing.T) {
 	}
 	page := s.get("/library")
 	contains(t, page, "&lt;b&gt;Tales", "2 files", "Delete all 2 files", "path=Audio%2fTales%20%5bx%5d%2f01%20-%20A%20%26%20B%20%231.mp3")
+	contains(t, page, "<h2>One</h2>", "Save a copy to this device", `aria-label="Delete 02 - Next"`)
+	lacks(t, page, "<h2>Two</h2>", "Other sources")
 	contains(t, s.get("/library?q=NEXT"), "Tales")
 	contains(t, s.get("/library?q=nothing"), "0 titles")
 	contains(t, s.get("/library?page=99"), "Tales")
@@ -659,6 +661,8 @@ func TestLibraryWithoutLogin(t *testing.T) {
 	page := s.get("/library")
 	contains(t, page, "Play")
 	lacks(t, page, "Delete")
+	s.web.AllProviders = nil
+	contains(t, s.get("/library"), "Other sources", "Tales")
 	if resp, _ := s.do("POST", "/library/remove", url.Values{"path": {rel}}); resp.StatusCode < 400 {
 		t.Error(resp.StatusCode)
 	}

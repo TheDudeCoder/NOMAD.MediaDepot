@@ -50,26 +50,35 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 	for _, t := range titles {
 		data.Size += t.Size()
 	}
+	slices.SortStableFunc(titles, func(a, b media.Title) int { return s.sourceOrder(a) - s.sourceOrder(b) })
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	page = max(1, min(page, (len(titles)+titlesPerPage-1)/titlesPerPage))
 	data.Previous = page - 1
 	if page*titlesPerPage < len(titles) {
 		data.Next = page + 1
 	}
-	films, audio := librarySection{Name: "Films"}, librarySection{Name: "Audio"}
 	for _, t := range titles[min(len(titles), (page-1)*titlesPerPage):min(len(titles), page*titlesPerPage)] {
-		if t.Kind == provider.Video {
-			films.Titles = append(films.Titles, t)
-		} else {
-			audio.Titles = append(audio.Titles, t)
+		name := "Other sources"
+		if i := s.sourceOrder(t); i < len(s.AllProviders) {
+			name = s.AllProviders[i].Name
 		}
-	}
-	for _, section := range []librarySection{films, audio} {
-		if len(section.Titles) > 0 {
-			data.Sections = append(data.Sections, section)
+		if n := len(data.Sections); n == 0 || data.Sections[n-1].Name != name {
+			data.Sections = append(data.Sections, librarySection{Name: name})
 		}
+		section := &data.Sections[len(data.Sections)-1]
+		section.Titles = append(section.Titles, t)
 	}
 	s.page(w, r, http.StatusOK, "library", "Library", data)
+}
+
+// sourceOrder is the position of a title's source in the display order. Sources
+// that a later version no longer has come last.
+func (s *Server) sourceOrder(t media.Title) int {
+	i := slices.IndexFunc(s.AllProviders, func(p provider.Info) bool { return p.ID == t.Provider })
+	if i < 0 {
+		return len(s.AllProviders)
+	}
+	return i
 }
 
 func matches(t media.Title, query string) bool {

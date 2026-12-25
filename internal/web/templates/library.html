@@ -11,12 +11,12 @@
 {{else if not .Problem}}<p class="empty">Nothing here yet. Choose something on the <a href="/">Discover</a> page.</p>{{end}}
 {{$remove := .CanRemove}}
 {{range .Sections}}<section><h2>{{.Name}}</h2>
-  {{range .Titles}}{{$title := .Name}}<details class="panel title"{{if eq (len .Files) 1}} open{{end}}><summary><strong>{{.Name}}</strong> <span class="meta">{{with .Creator}}{{.}} · {{end}}{{len .Files}} {{if eq (len .Files) 1}}file{{else}}files{{end}}, {{bytes .Size}}</span></summary>
+  {{range .Titles}}{{$title := .Name}}<details class="panel title"{{if eq (len .Files) 1}} open{{end}}><summary><strong>{{.Name}}</strong> <span class="meta">{{if eq .Kind "video"}}Film{{else}}Audio{{end}} · {{with .Creator}}{{.}} · {{end}}{{len .Files}} {{if eq (len .Files) 1}}file{{else}}files{{end}}, {{bytes .Size}}</span></summary>
     <ul class="saved">{{range .Files}}
       <li><span class="name">{{.Name}} <span class="meta">{{bytes .Size}}</span></span>
-        <a class="button play" href="/library/file?path={{.Path}}" data-title="{{.Name}}">Play</a>
-        <a class="button quiet" href="/library/file?path={{.Path}}&amp;download=1">Download</a>
-        {{if $remove}}<form hx-post="/library/remove" hx-confirm="Permanently delete “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="quiet danger">Delete</button></form>{{end}}
+        <a class="button play" href="/library/file?path={{.Path}}" data-title="{{.Name}}" title="Play" aria-label="Play {{.Name}}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>
+        <a class="button quiet" href="/library/file?path={{.Path}}&amp;download=1" title="Save a copy to this device" aria-label="Save a copy of {{.Name}} to this device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg></a>
+        {{if $remove}}<form hx-post="/library/remove" hx-confirm="Permanently delete “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="quiet danger" title="Delete" aria-label="Delete {{.Name}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg></button></form>{{end}}
       </li>{{end}}
     </ul>
     <p class="meta">{{.RightsLabel}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{if .LicenseURL}} · <a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a>{{end}}</p>
@@ -29,7 +29,7 @@
 </nav>{{end}}
 <section id="player" class="player" aria-label="Player" hidden>
   <div class="dialog-head"><strong id="playing"></strong><button type="button" class="quiet" id="stop">Close</button></div>
-  <p id="play-error" class="alert" role="alert" hidden>Your browser cannot play this file. Download it, or play it in Jellyfin.</p>
+  <p id="play-error" class="alert" role="alert" hidden>Your browser cannot play this file. Save a copy to this device, or play it in Jellyfin.</p>
   <video id="screen" controls playsinline></video>
 </section>
 {{end}}

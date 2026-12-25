@@ -22,6 +22,7 @@ var ErrNotSaved = errors.New("not in the library")
 type Title struct {
 	Path        string // relative to the media folder, with slashes
 	Kind        provider.Kind
+	Provider    string // the source's ID
 	Name        string
 	Creator     string
 	SourceURL   string
@@ -105,7 +106,7 @@ func readTitle(root *os.Root, dir string) (Title, source, error) {
 	if err != nil || !ours {
 		return Title{}, source{}, errors.Join(err, ErrNotSaved)
 	}
-	t := Title{Path: dir, Kind: provider.Audio, Name: s.Title, Creator: s.Creator, SourceURL: s.URL, RightsLabel: s.RightsLabel, LicenseURL: s.LicenseURL}
+	t := Title{Path: dir, Kind: provider.Audio, Provider: s.Provider, Name: s.Title, Creator: s.Creator, SourceURL: s.URL, RightsLabel: s.RightsLabel, LicenseURL: s.LicenseURL}
 	if top == "Movies" {
 		// The folder has the film's own name and year, also when the source holds several films.
 		t.Kind = provider.Video

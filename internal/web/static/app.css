@@ -98,6 +98,9 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .saved { list-style: none; padding: 0; margin: 0; }
 .saved li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); }
 .saved .name { flex: 1 1 16rem; overflow-wrap: anywhere; }
+.saved .button, .saved button { justify-content: center; width: 2.75rem; padding: 0; }
+.saved button { display: inline-flex; align-items: center; }
+.saved svg { width: 1.35rem; height: 1.35rem; }
 .player { position: fixed; inset: auto 0 0; z-index: 4; max-height: 90dvh; padding: .7rem 1rem; background: var(--panel); border-top: 2px solid var(--mark); }
 .player strong { overflow-wrap: anywhere; }
 .player video { display: block; width: 100%; max-width: 72rem; max-height: 65dvh; margin: .5rem auto 0; background: #000; }
