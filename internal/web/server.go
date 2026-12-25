@@ -4,7 +4,9 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -49,7 +51,8 @@ type Server struct {
 	AllProviders []provider.Info
 	Log          *slog.Logger
 
-	pages map[string]*template.Template
+	pages  map[string]*template.Template
+	assets string // changes with the content of the static files
 }
 
 // Handler builds the complete HTTP handler.
@@ -59,6 +62,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	}
 	static, err := fs.Sub(assets, "static")
 	if err != nil {
+		return nil, err
+	}
+
+	if s.assets, err = fingerprint(static); err != nil {
 		return nil, err
 	}
 
@@ -104,6 +111,21 @@ func (s *Server) Handler() (http.Handler, error) {
 	return s.recoverPanics(s.secureHeaders(csrf.Handler(http.MaxBytesHandler(mux, maxBody)))), nil
 }
 
+// fingerprint identifies the content of all files. In the addresses of the
+// static files it keeps browsers from combining a new page with old styles.
+func fingerprint(files fs.FS) (string, error) {
+	h := sha256.New()
+	err := fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := fs.ReadFile(files, name)
+		fmt.Fprintf(h, "%s %d\n%s", name, len(content), content)
+		return err
+	})
+	return hex.EncodeToString(h.Sum(nil)[:6]), err
+}
+
 func (s *Server) parseTemplates() error {
 	funcs := template.FuncMap{
 		"bytes":    formatBytes,
@@ -111,6 +133,7 @@ func (s *Server) parseTemplates() error {
 		"date":     func(t time.Time) string { return t.Local().Format("2 Jan 2006, 15:04") },
 		"count":    func(m map[store.State]int, state string) int { return m[store.State(state)] },
 		"join":     strings.Join,
+		"row":      func(f media.SavedFile, canRemove bool) libraryRow { return libraryRow{f, canRemove} },
 		"has":      func(list []string, v string) bool { return slices.Contains(list, v) },
 	}
 	s.pages = map[string]*template.Template{}
@@ -128,11 +151,12 @@ type pageData struct {
 	Title   string
 	Page    string
 	Version string
+	Assets  string
 	Data    any
 }
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
-	s.render(w, r, status, name, "layout", pageData{Title: title, Page: name, Version: s.Version, Data: data})
+	s.render(w, r, status, name, "layout", pageData{Title: title, Page: name, Version: s.Version, Assets: s.assets, Data: data})
 }
 
 func (s *Server) partial(w http.ResponseWriter, r *http.Request, block string, data any) {

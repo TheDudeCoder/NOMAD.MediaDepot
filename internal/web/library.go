@@ -27,6 +27,11 @@ type librarySection struct {
 	Titles []media.Title
 }
 
+type libraryRow struct {
+	media.SavedFile
+	CanRemove bool
+}
+
 type libraryData struct {
 	Query, Problem, Notice string
 	Sections               []librarySection

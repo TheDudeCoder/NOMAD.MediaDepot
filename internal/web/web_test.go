@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -355,8 +356,26 @@ func TestPagesAreSelfContained(t *testing.T) {
 	contains(t, s.get("/"), `"disableInheritance":true`)
 }
 
+func TestFingerprint(t *testing.T) {
+	of := func(css string) string {
+		sum, err := fingerprint(fstest.MapFS{"a.css": {Data: []byte(css)}, "b.js": {Data: []byte("x")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sum
+	}
+	if of("one") == of("two") || of("one") != of("one") {
+		t.Error("does not follow the content")
+	}
+	s := newSite(t)
+	page := s.get("/setup")
+	for _, name := range []string{"app.css", "app.js", "theme.js", "htmx.min.js"} {
+		contains(t, page, "/static/"+name+"?v="+s.web.assets)
+	}
+}
+
 func TestFooter(t *testing.T) {
-	contains(t, newSite(t).get("/setup"), "version test", "Night Ops", "Day Ops", "/static/theme.js?v=test")
+	contains(t, newSite(t).get("/setup"), "version test", "Night Ops", "Day Ops")
 }
 
 func TestSearch(t *testing.T) {
