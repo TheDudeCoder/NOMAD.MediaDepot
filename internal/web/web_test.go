@@ -615,7 +615,10 @@ func (s *site) save(rel, content string) {
 	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(content), 0o644)); err != nil {
 		s.t.Fatal(err)
 	}
-	item := provider.Item{ProviderID: "one", ID: "x", Kind: provider.Audio, Title: "<b>Tales</b>", Creator: "Ann"}
+	item := provider.Item{ProviderID: "one", ID: "x", Kind: provider.Audio, Title: "<b>Tales</b>", Creator: "Ann", Narrator: "Ben", Year: 1951, Description: "Scary <i>stories</i>", Subjects: []string{"Radio", "Drama"}}
+	if strings.HasPrefix(rel, "Movies/") {
+		item.Kind, item.Director = provider.Video, "Ida"
+	}
 	if err := s.web.Drive.WriteSidecars(item, provider.File{ID: rel, Title: rel}, rel); err != nil {
 		s.t.Fatal(err)
 	}
@@ -637,7 +640,10 @@ func TestLibrary(t *testing.T) {
 	page := s.get("/library")
 	contains(t, page, "&lt;b&gt;Tales", "2 files", "Delete all 2 files", "path=Audio%2fTales%20%5bx%5d%2f01%20-%20A%20%26%20B%20%231.mp3")
 	contains(t, page, "<h2>One</h2>", "Save a copy to this device", `aria-label="Delete 02 - Next"`)
-	lacks(t, page, "<h2>Two</h2>", "Other sources")
+	contains(t, page, "Scary &lt;i&gt;stories", "<dd>1951</dd>", "<dd>Ben</dd>", "<dd>Radio, Drama</dd>", "Audio</span>")
+	lacks(t, page, "<h2>Two</h2>", "Other sources", "Film</span>", "Director")
+	s.save("Movies/Film (1951) [y]/Film (1951).mp4", "abc")
+	contains(t, s.get("/library?q=film"), "Film</span>", "<dd>Ida</dd>")
 	contains(t, s.get("/library?q=NEXT"), "Tales")
 	contains(t, s.get("/library?q=nothing"), "0 files match")
 	contains(t, s.get("/library?page=99"), "Tales")

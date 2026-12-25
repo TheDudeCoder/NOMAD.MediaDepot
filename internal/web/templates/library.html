@@ -13,12 +13,13 @@
 {{range .Sections}}<section><h2>{{.Name}}</h2>
   <div class="panel saved">{{range .Titles}}
     {{if eq (len .Files) 1}}<div class="track">{{$file := index .Files 0}}{{template "play" $file}}
-      <div class="name"><strong>{{.Name}}</strong>{{if and (or (ne .Kind "video") (gt .All 1)) (ne $file.Name .Name)}} {{$file.Name}}{{end}}
-        <p class="meta">{{template "about" .}} · {{template "origin" .}}</p></div>
+      <div class="name">{{template "kind" .}} <strong>{{.Name}}</strong>{{if and (or (ne .Kind "video") (gt .All 1)) (ne $file.Name .Name)}} {{$file.Name}}{{end}}
+        <p class="meta">{{template "about" .}}</p>
+        <details><summary class="meta">Details</summary>{{template "details" .}}</details></div>
       {{template "actions" row $file $remove}}</div>
-    {{else}}<details{{if $query}} open{{end}}><summary><strong>{{.Name}}</strong>
+    {{else}}<details{{if $query}} open{{end}}><summary>{{template "kind" .}} <strong>{{.Name}}</strong>
       <span class="meta">{{template "about" .}}</span></summary>
-      <p class="meta">{{template "origin" .}}</p>
+      {{template "details" .}}
       {{range .Files}}<div class="track">{{template "play" .}}
         <div class="name">{{.Name}} <span class="meta">{{bytes .Size}}</span></div>
         {{template "actions" row . $remove}}</div>
@@ -37,9 +38,17 @@
 </section>
 {{end}}
 
-{{define "about"}}{{if eq .Kind "video"}}Film{{else}}Audio{{end}} · {{with .Creator}}{{.}} · {{end}}{{if gt .All 1}}{{if ne (len .Files) .All}}{{len .Files}} of {{end}}{{.All}} files, {{end}}{{bytes .Size}}{{end}}
+{{define "kind"}}{{if eq .Kind "video"}}<span class="badge kind film"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14M16 5v14M3 12h18M3 8.5h5M3 15.5h5M16 8.5h5M16 15.5h5"/></svg> Film</span>{{else}}<span class="badge kind"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg> Audio</span>{{end}}{{end}}
 
-{{define "origin"}}{{if .LicenseURL}}<a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">{{.RightsLabel}}</a>{{else}}{{.RightsLabel}}{{end}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{end}}
+{{define "about"}}{{with .Creator}}{{.}} · {{end}}{{if gt .All 1}}{{if ne (len .Files) .All}}{{len .Files}} of {{end}}{{.All}} files, {{end}}{{bytes .Size}}{{end}}
+
+{{define "details"}}<div class="about">{{with .Description}}<p class="pre">{{.}}</p>{{end}}
+        <dl class="meta">{{with .Year}}<dt>Year</dt><dd>{{.}}</dd>{{end}}
+          {{with .Director}}<dt>Director</dt><dd>{{.}}</dd>{{end}}
+          {{with .Narrator}}<dt>Read by</dt><dd>{{.}}</dd>{{end}}
+          {{with .Subjects}}<dt>Subjects</dt><dd>{{join . ", "}}</dd>{{end}}
+          <dt>Rights</dt><dd>{{if .LicenseURL}}<a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">{{.RightsLabel}}</a>{{else}}{{.RightsLabel}}{{end}}</dd>
+          <dt>Source</dt><dd><a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a></dd></dl></div>{{end}}
 
 {{define "play"}}<a class="icon play" href="/library/file?path={{.Path}}" data-title="{{.Name}}" title="Play" aria-label="Play {{.Name}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>{{end}}
 

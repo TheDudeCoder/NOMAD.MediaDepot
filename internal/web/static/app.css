@@ -97,6 +97,13 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .track:hover { background: var(--bg); }
 .track .name { flex: 1; min-width: 0; margin: 0 .4rem; overflow-wrap: anywhere; }
 .track .name p { margin: 0; }
+.track:has(details[open]) { align-items: start; }
+.track summary { padding: .1rem 0; }
+.about { max-width: 48rem; padding: .3rem 0 .6rem; }
+.about dl { margin-top: .5rem; gap: .1rem 1rem; }
+.kind { color: var(--soft); border: 1px solid var(--soft); }
+.kind.film { color: #fff; background: var(--accent); border-color: var(--accent); }
+.kind svg { vertical-align: -.2rem; }
 .icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; color: var(--soft); background: transparent; border: 0; border-radius: 50%; }
 .icon:hover { color: var(--text); background: var(--line); }
 button.icon:hover { color: var(--no-text); background: var(--no); }

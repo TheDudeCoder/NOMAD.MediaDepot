@@ -25,6 +25,11 @@ type Title struct {
 	Provider    string // the source's ID
 	Name        string
 	Creator     string
+	Director    string
+	Narrator    string
+	Year        int
+	Description string
+	Subjects    []string
 	SourceURL   string
 	RightsLabel string
 	LicenseURL  string
@@ -106,7 +111,10 @@ func readTitle(root *os.Root, dir string) (Title, source, error) {
 	if err != nil || !ours {
 		return Title{}, source{}, errors.Join(err, ErrNotSaved)
 	}
-	t := Title{Path: dir, Kind: provider.Audio, Provider: s.Provider, Name: s.Title, Creator: s.Creator, SourceURL: s.URL, RightsLabel: s.RightsLabel, LicenseURL: s.LicenseURL}
+	t := Title{
+		Path: dir, Kind: provider.Audio, Provider: s.Provider, Name: s.Title, Creator: s.Creator, Director: s.Director, Narrator: s.Narrator,
+		Year: s.Year, Description: s.Description, Subjects: s.Subjects, SourceURL: s.URL, RightsLabel: s.RightsLabel, LicenseURL: s.LicenseURL,
+	}
 	if top == "Movies" {
 		// The folder has the film's own name and year, also when the source holds several films.
 		t.Kind = provider.Video
