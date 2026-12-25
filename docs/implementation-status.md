@@ -6,7 +6,7 @@ Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced
 
 - Three sources behind one interface, with rights checks
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
-- Media drive protection, Jellyfin layout, metadata files
+- Media folder choice in the app, media drive protection, Jellyfin layout, metadata files
 - Account setup, optional no-login mode, sessions, throttling, cross-site protection
 - Discover, Downloads and Settings pages for desktop and phone, with Day Ops and Night Ops themes
 - Container, smoke test, CI and release workflows, documentation
@@ -40,4 +40,5 @@ The browser test was run by hand and is not part of CI.
 - **Same item in two sources:** LibriVox recordings appear under LibriVox when both are searched. A file is downloaded once, whichever source it came through.
 - **Interrupted downloads** stay paused after a restart until the user resumes them.
 - **Login** is on by default and can be turned off. New installations let the first visitor create the account; a setup secret is optional.
+- **Starting as root:** only to take over folders that Docker created for root, so that installing needs no terminal. The program then switches to user 1000 for good.
 - **Posters** are not saved.

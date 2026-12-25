@@ -8,7 +8,7 @@ services:
     ports:
       - "8600:8080"
     environment:
-      MEDIA_DEPOT_DESTINATION_ID: ${MEDIA_DEPOT_DESTINATION_ID:?set it in .env}
+      MEDIA_DEPOT_DESTINATION_ID: ${MEDIA_DEPOT_DESTINATION_ID:-}
       MEDIA_DEPOT_AUTH: ${MEDIA_DEPOT_AUTH:-login}
       MEDIA_DEPOT_SETUP_SECRET: ${MEDIA_DEPOT_SETUP_SECRET:-}
       TZ: ${TZ:-Etc/UTC}
@@ -23,6 +23,7 @@ services:
         bind: { create_host_path: false }
     read_only: true
     cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID] # only to switch to user 1000 at the start
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     cpus: 1

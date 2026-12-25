@@ -10,6 +10,7 @@ import (
 
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/discovery"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
 )
@@ -26,9 +27,14 @@ func (s *Server) discover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	problem := ""
+	if err := s.Drive.Check(); err != nil {
+		problem = s.userMessage(err)
+	}
 	s.page(w, r, http.StatusOK, "discover", "Discover", struct {
 		Providers []provider.Info
-	}{s.Discovery.Providers(settings)})
+		Problem   string
+	}{s.Discovery.Providers(settings), problem})
 }
 
 // parseCriteria validates a search. It returns a message for the user if something is wrong.
@@ -416,6 +422,7 @@ type settingsData struct {
 	Error        string
 	Notice       string
 	StorageError string
+	ChooseFolder bool // the folder can be chosen, because it is not the chosen one
 	Free         int64
 	MediaDir     string
 	NoLogin      bool
@@ -428,7 +435,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	notice := map[string]string{"settings": "Settings saved.", "password": "Password changed. Other devices were signed out."}[r.URL.Query().Get("saved")]
+	notice := map[string]string{"settings": "Settings saved.", "password": "Password changed. Other devices were signed out.", "folder": "Media Depot now uses this folder."}[r.URL.Query().Get("saved")]
 	s.showSettings(w, r, http.StatusOK, settings, "", notice)
 }
 
@@ -442,10 +449,13 @@ func (s *Server) showSettings(w http.ResponseWriter, r *http.Request, status int
 		s.fail(w, r, err)
 		return
 	}
+	if data.Free, err = s.Drive.Free(); err != nil {
+		data.StorageError = s.userMessage(err)
+	}
 	if err := s.Drive.Check(); err != nil {
 		data.StorageError = s.userMessage(err)
-	} else if data.Free, err = s.Drive.Free(); err != nil {
-		data.StorageError = s.userMessage(err)
+		unavailable, ok := errors.AsType[*media.UnavailableError](err)
+		data.ChooseFolder = ok && unavailable.Unrecognized && s.Config.DestinationID == ""
 	}
 	s.page(w, r, status, "settings", "Settings", data)
 }
@@ -492,6 +502,40 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/settings?saved=settings")
+}
+
+// chooseFolder makes the mounted media folder the one to use from now on.
+func (s *Server) chooseFolder(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.Store.Settings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	problem := ""
+	switch {
+	case s.Config.DestinationID != "":
+		problem = "The media folder is set by MEDIA_DEPOT_DESTINATION_ID."
+	case settings.DestinationID != "" && r.FormValue("confirm") == "":
+		problem = "Confirm that you want to use a different folder."
+	default:
+		id, err := s.Drive.Claim()
+		if err != nil {
+			problem = s.userMessage(err)
+			break
+		}
+		settings.DestinationID = id
+		if err := s.Store.SaveSettings(r.Context(), settings); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.Drive.SetID(id)
+		s.Log.Info("Media folder chosen")
+	}
+	if problem != "" {
+		s.showSettings(w, r, http.StatusUnprocessableEntity, settings, problem, "")
+		return
+	}
+	redirect(w, r, "/settings?saved=folder")
 }
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {

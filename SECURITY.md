@@ -12,9 +12,11 @@ Report problems privately through **Security → Report a vulnerability** on the
 | Hostile metadata | Shown as plain text; file names are rebuilt from safe characters |
 | Requests to internal systems | HTTPS only, to each source's own domains, checked on every redirect; private addresses are refused after name resolution |
 | Files outside the media folder | All access goes through a directory handle that cannot leave it, and links are refused |
-| Wrong or missing drive | Nothing is written without the matching marker file |
+| Wrong or missing drive | Nothing is written without the marker file made when you chose the folder |
 
-The container runs as user 1000 and holds only the program and TLS certificates. It needs no privileges or Docker socket.
+Docker creates mounted folders for root, so the container starts as root. Before it opens the database or any network connection, the program makes user 1000 the owner of its config folder, its media folder and the `Movies` and `Audio` folders in it, if root owns them, and permanently switches to user 1000. It then has no special rights. To avoid root entirely, prepare the folders yourself and start the container as user `1000:1000`.
+
+The container holds only the program, licenses and TLS certificates. It does not need the Docker socket.
 
 ## Limits
 

@@ -38,6 +38,7 @@ h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
 p { margin: .4rem 0; }
 .lead, .meta, .count, small { color: var(--soft); }
 .meta, .count, small { font-size: .875rem; }
+.note a { color: inherit; }
 .pre { white-space: pre-line; overflow-wrap: anywhere; }
 .path { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; margin: 1rem 0; }

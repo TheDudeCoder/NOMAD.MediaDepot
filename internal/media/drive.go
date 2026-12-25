@@ -9,19 +9,26 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 const (
-	// MarkerFile proves that the intended drive is mounted. Users create it; the application never does.
+	// MarkerFile proves that the intended drive is mounted. It is created only when
+	// the user chooses the folder, never on its own.
 	MarkerFile = ".media-depot-destination"
 	partialDir = ".media-depot-partial"
 )
 
 // UnavailableError means the destination is missing, wrong, unwritable or full.
 // Downloads pause on it. Its message is suitable for users.
-type UnavailableError struct{ Message string }
+type UnavailableError struct {
+	Message string
+	// Unrecognized means that the folder is there, but is not the chosen one.
+	Unrecognized bool
+}
 
 func (e *UnavailableError) Error() string { return e.Message }
 
@@ -29,7 +36,7 @@ func (e *UnavailableError) Error() string { return e.Message }
 // go through os.Root, so neither ".." nor symbolic links can lead outside.
 type Drive struct {
 	dir string
-	id  string
+	id  atomic.Pointer[string]
 	// FreeSpace reports the bytes available in a folder. Tests replace it.
 	FreeSpace func(dir string) (int64, error)
 	publish   sync.Mutex
@@ -37,17 +44,50 @@ type Drive struct {
 
 // NewDrive returns the drive at dir, recognized by a marker file containing id.
 func NewDrive(dir, id string) *Drive {
-	return &Drive{dir: dir, id: id, FreeSpace: freeSpace}
+	d := &Drive{dir: dir, FreeSpace: freeSpace}
+	d.SetID(id)
+	return d
 }
+
+// Folders returns the media folder dir and the folders directly in it that the application writes to.
+func Folders(dir string) []string {
+	return []string{dir, filepath.Join(dir, "Movies"), filepath.Join(dir, "Audio"), filepath.Join(dir, partialDir)}
+}
+
+// SetID changes which marker is accepted.
+func (d *Drive) SetID(id string) { d.id.Store(&id) }
+
+// Claim returns the ID of the folder that is mounted now, marking it with a new
+// one if it has none. Call it only when the user chose this folder.
+func (d *Drive) Claim() (string, error) {
+	root, err := os.OpenRoot(d.dir)
+	if err != nil {
+		return "", errNotOpen
+	}
+	defer root.Close()
+	id, err := readMarker(root)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return id, err
+	}
+	id = rand.Text()
+	f, err := root.OpenFile(MarkerFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return "", errNotWritable
+	}
+	_, err = f.WriteString(id + "\n")
+	return id, errors.Join(err, f.Sync(), f.Close())
+}
+
+var (
+	errNotOpen     = &UnavailableError{Message: "The media folder cannot be opened. The drive may be disconnected."}
+	errNotWritable = &UnavailableError{Message: "The media folder is not writable by Media Depot. Check its ownership and permissions."}
+)
 
 // open reopens the folder every time, so an unplugged or replaced drive is noticed.
 func (d *Drive) open() (*os.Root, error) {
-	if d.id == "" {
-		return nil, &UnavailableError{"MEDIA_DEPOT_DESTINATION_ID is not set, so the media drive cannot be recognized."}
-	}
 	root, err := os.OpenRoot(d.dir)
 	if err != nil {
-		return nil, &UnavailableError{"The media folder cannot be opened. The drive may be disconnected."}
+		return nil, errNotOpen
 	}
 	if err := d.checkMarker(root); err != nil {
 		root.Close()
@@ -57,22 +97,41 @@ func (d *Drive) open() (*os.Root, error) {
 }
 
 func (d *Drive) checkMarker(root *os.Root) error {
-	info, err := root.Lstat(MarkerFile)
-	if err != nil {
-		return &UnavailableError{"The marker file " + MarkerFile + " was not found. The media drive may be disconnected."}
+	want := *d.id.Load()
+	if want == "" {
+		return &UnavailableError{Message: "The media folder has not been chosen yet. Choose it in Settings.", Unrecognized: true}
 	}
-	wrong := &UnavailableError{"The marker file " + MarkerFile + " does not match MEDIA_DEPOT_DESTINATION_ID. This may be the wrong drive."}
-	if !info.Mode().IsRegular() || info.Size() > 1024 {
-		return wrong
+	id, err := readMarker(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &UnavailableError{Message: "The marker file " + MarkerFile + " was not found. The media drive may be disconnected.", Unrecognized: true}
+	}
+	if err != nil {
+		return err
+	}
+	if id != want {
+		return &UnavailableError{Message: "The marker file " + MarkerFile + " does not match. This may be the wrong drive.", Unrecognized: true}
+	}
+	return nil
+}
+
+// readMarker returns the ID in the marker file, or fs.ErrNotExist without one.
+func readMarker(root *os.Root) (string, error) {
+	info, err := root.Lstat(MarkerFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if err == nil && (!info.Mode().IsRegular() || info.Size() > 1024) {
+		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " is not valid. This may be the wrong drive."}
 	}
 	content, err := root.ReadFile(MarkerFile)
 	if err != nil {
-		return &UnavailableError{"The marker file " + MarkerFile + " cannot be read. Check the permissions of the media folder."}
+		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " cannot be read. Check the permissions of the media folder."}
 	}
-	if strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff")) != d.id {
-		return wrong
+	id := strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff"))
+	if id == "" {
+		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " is empty. Delete it, then choose the folder in Settings."}
 	}
-	return nil
+	return id, nil
 }
 
 // Check verifies that this is the right drive and that it is writable.
@@ -90,7 +149,7 @@ func (d *Drive) Check() error {
 		}
 	}
 	if err != nil {
-		return &UnavailableError{"The media folder is not writable by Media Depot. Check its ownership and permissions."}
+		return errNotWritable
 	}
 	return nil
 }
@@ -109,7 +168,7 @@ func (d *Drive) CheckFolder(rel string) error {
 	}
 	probe := path.Join(top, ".media-depot-"+rand.Text())
 	if err := errors.Join(root.Mkdir(probe, 0o755), root.Remove(probe)); err != nil {
-		return &UnavailableError{"Media Depot is not allowed to write to the " + top + " folder. Make user 1000 its owner, then resume."}
+		return &UnavailableError{Message: "Media Depot is not allowed to write to the " + top + " folder. Make user 1000 its owner, then resume."}
 	}
 	return nil
 }
@@ -118,7 +177,7 @@ func (d *Drive) CheckFolder(rel string) error {
 func (d *Drive) Free() (int64, error) {
 	n, err := d.FreeSpace(d.dir)
 	if err != nil {
-		return 0, &UnavailableError{"The free space on the media drive could not be read."}
+		return 0, &UnavailableError{Message: "The free space on the media drive could not be read."}
 	}
 	return n, nil
 }
@@ -133,7 +192,7 @@ func (d *Drive) Require(need int64) error {
 		return err
 	}
 	if free < need {
-		return &UnavailableError{"There is not enough free space on the media drive, counting the reserve set in Settings."}
+		return &UnavailableError{Message: "There is not enough free space on the media drive, counting the reserve set in Settings."}
 	}
 	return nil
 }
@@ -282,7 +341,7 @@ func plainFolders(root *os.Root, dir string) error {
 			return err
 		}
 		if !info.IsDir() {
-			return &UnavailableError{"Refused to follow a link inside the media folder (" + path.Base(current) + ")."}
+			return &UnavailableError{Message: "Refused to follow a link inside the media folder (" + path.Base(current) + ")."}
 		}
 	}
 	return nil

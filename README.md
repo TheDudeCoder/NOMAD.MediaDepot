@@ -22,27 +22,23 @@ Media Depot is a small self-hosted web app that finds films and audio you may le
 You need Docker on Linux (amd64 or arm64). Until the first release is published, Compose builds the image from this repository.
 
 ```bash
-# 1. A config folder and a media folder that the container's user (1000) can write to
-sudo mkdir -p /srv/media-depot/config /mnt/your-drive/media/{Movies,Audio}
-sudo chown 1000:1000 /srv/media-depot/config /mnt/your-drive/media{,/Movies,/Audio}
+# 1. A config folder and a media folder. If they belong to root, Media Depot makes user 1000 their owner.
+sudo mkdir -p /srv/media-depot/config /mnt/your-drive/media
 
-# 2. Mark the drive, so Media Depot can recognize it
-echo "my-media-drive" | sudo tee /mnt/your-drive/media/.media-depot-destination
+# 2. Settings: enter these folders
+cp .env.example .env
 
-# 3. Settings
-cp .env.example .env    # then edit .env; use the same drive name as in step 2
-
-# 4. Start
+# 3. Start
 docker compose up -d --build
 ```
 
-Open `http://your-server:8600`, and create your account. Do this right after starting: until then, anyone on your network could create it.
+Open `http://your-server:8600`, and create your account. Do this right after starting: until then, anyone on your network could create it. Then check the free space it shows and choose **Use this folder**.
 
 ## Settings
 
 | Variable | Purpose |
 |---|---|
-| `MEDIA_DEPOT_DESTINATION_ID` | Required for downloads. Must match the text in `.media-depot-destination` on the drive. |
+| `MEDIA_DEPOT_DESTINATION_ID` | Optional. Fixes which folder is accepted, instead of choosing it in the app: the file `.media-depot-destination` in it must contain this text. |
 | `MEDIA_DEPOT_AUTH` | Optional. `login` (default) or `none`, which lets everyone on your network use the app without signing in. |
 | `MEDIA_DEPOT_SETUP_SECRET` | Optional. At least 12 characters. If set, creating the account requires it. |
 | `MEDIA_DEPOT_TRUSTED_PROXIES` | Optional. IP addresses or ranges of your HTTPS reverse proxy. |
@@ -52,7 +48,7 @@ Batch size, file size, free space to keep, simultaneous downloads, formats and s
 
 ## Where files are saved
 
-The container can reach only the folder you give it as `/media`, so the location is chosen when you install Media Depot, not in the app. To move it, stop Media Depot, move your files together with the marker file, set the new folder in `.env` (or NOMAD's **Manage → Edit**), and start it again. Films go to `Movies` and everything else to `Audio`.
+The container can reach only the folder you give it as `/media`, so the location is chosen when you install Media Depot, not in the app. To move it, stop Media Depot, move the whole folder including the hidden file `.media-depot-destination`, set the new folder in `.env` (or NOMAD's **Manage → Edit**), and start it again. Films go to `Movies` and everything else to `Audio`.
 
 ## Jellyfin
 

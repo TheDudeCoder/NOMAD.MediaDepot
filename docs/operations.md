@@ -16,7 +16,6 @@ To restore, stop the app, then:
 cd /path/to/config
 rm -f mediadepot.db-wal mediadepot.db-shm
 cp backups/manual.db mediadepot.db
-sudo chown 1000:1000 mediadepot.db
 ```
 
 ## Upgrade and roll back

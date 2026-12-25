@@ -32,16 +32,16 @@ Use v1.36.1 or newer. It blocks more system folders and symbolic-link tricks whe
 
 ## What this means for Media Depot
 
-- User 1000 is built into the image, and nothing depends on flags the form lacks.
+- The form cannot set a user, and Docker creates missing folders for root. The container therefore starts as root, takes over its folders and switches to user 1000 before doing anything else.
 - The health check tests only whether the app answers. A missing drive or internet outage therefore cannot cause a rollback. `/health/ready` reports drive problems separately.
-- Docker creates missing host folders by itself. The marker file is what stops downloads from landing there.
+- Docker also creates a folder when a drive is not connected. The marker file, made when the user chooses the folder, is what stops downloads from landing there.
 - A NOMAD rollback restores the old program, not the old database. Media Depot backs up its database before changing its structure, and an older version refuses to open a newer database.
 
 ## Test matrix
 
 | Check | Docker, amd64 | Docker, arm64 | NOMAD v1.35.3 | NOMAD v1.36.1 |
 |---|---|---|---|---|
-| Starts as user 1000 with two mounts | Passed | Passed | Pending | Pending |
+| Takes over two folders owned by root, then runs as user 1000 | Passed | Passed | Pending | Pending |
 | Setup, sign-in, health check | Passed | Passed | Pending | Pending |
 | Data survives a new container | Passed | Passed | Pending | Pending |
 | Leaves an unrecognized drive empty | Passed | Passed | Pending | Pending |

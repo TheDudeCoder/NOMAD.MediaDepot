@@ -75,6 +75,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("POST /downloads/{id}/{action}", s.changeJob)
 	private.HandleFunc("GET /settings", s.settings)
 	private.HandleFunc("POST /settings", s.saveSettings)
+	private.HandleFunc("POST /settings/folder", s.chooseFolder)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(time.Hour, http.FileServerFS(static))))
@@ -337,6 +338,10 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Log.Info("Administrator account created", "ip", ip)
 	s.startSession(w, r, token)
+	if s.Drive.Check() != nil {
+		redirect(w, r, "/settings")
+		return
+	}
 	redirect(w, r, "/")
 }
 

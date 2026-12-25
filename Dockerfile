@@ -22,7 +22,8 @@ COPY --from=build /out/licenses /licenses
 COPY --from=build /out/media-depot /media-depot
 # A soft limit: makes Go return memory to the system early on small machines.
 ENV GOMEMLIMIT=64MiB
-USER 1000:1000
+# There is no USER: the program takes over its two mounted folders, which Docker
+# creates for root, then switches to user 1000 before doing anything else.
 EXPOSE 8080
 # Liveness only, so a missing drive or internet outage never restarts the container.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --start-interval=1s CMD ["/media-depot", "healthcheck"]

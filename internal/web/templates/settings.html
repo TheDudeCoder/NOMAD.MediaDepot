@@ -2,6 +2,12 @@
 <h1>Settings</h1>
 {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{if .ChooseFolder}}<form class="panel" method="post" action="/settings/folder"><h2>Media folder</h2>
+  <p>Downloads will be saved in the folder you connected as <code>{{.MediaDir}}</code>. It has <strong>{{bytes .Free}} free</strong>. If you use an external drive and this number does not fit it, the drive is not connected: connect it, then restart Media Depot.</p>
+  {{if .Settings.DestinationID}}<p class="note">This is not the folder you chose before.</p>
+  <label class="confirm"><input type="checkbox" name="confirm" required> Use this folder from now on</label>{{end}}
+  <button type="submit">Use this folder</button>
+</form>{{end}}
 <section class="panel"><h2>Status</h2>
   <dl>
     <dt>Media drive</dt><dd>{{if .StorageError}}<span class="badge no">Not ready</span> {{.StorageError}}{{else}}<span class="badge ok">Ready</span> {{bytes .Free}} free{{end}}</dd>

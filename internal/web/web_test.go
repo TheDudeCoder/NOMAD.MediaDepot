@@ -188,7 +188,7 @@ func TestEverythingNeedsLogin(t *testing.T) {
 	s := newSite(t)
 	paths := []struct{ method, path string }{
 		{"GET", "/"}, {"GET", "/search?q=x"}, {"GET", "/search/one?q=x"}, {"POST", "/review"}, {"GET", "/downloads"}, {"GET", "/downloads/list"}, {"POST", "/downloads"},
-		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/settings"}, {"POST", "/settings"},
+		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/settings"}, {"POST", "/settings"}, {"POST", "/settings/folder"},
 		{"POST", "/settings/password"}, {"POST", "/logout"}, {"GET", "/unknown"},
 	}
 	for _, want := range []string{"/setup", "/login"} {
@@ -470,6 +470,55 @@ func TestSettings(t *testing.T) {
 		t.Error(resp.StatusCode)
 	}
 	contains(t, s.get("/settings?saved=password"), "Password changed")
+}
+
+func TestChooseFolder(t *testing.T) {
+	s := newSite(t)
+	marker := filepath.Join(s.dir, media.MarkerFile)
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	s.web.Drive.SetID("")
+	form := url.Values{"secret": {secret}, "username": {"me"}, "password": {password}, "confirm": {password}}
+	if resp, _ := s.do("POST", "/setup", form); resp.Header.Get("Location") != "/settings" {
+		t.Error("setup does not lead to choosing the folder")
+	}
+	contains(t, s.get("/"), "not been chosen", "Open Settings")
+	contains(t, s.get("/settings"), "Use this folder", "free</strong>")
+	if resp, body := s.do("POST", "/settings/folder", nil); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	s.get("/health/ready")
+	page := s.get("/settings?saved=folder")
+	contains(t, page, "now uses this folder", "Ready")
+	lacks(t, page, "Use this folder")
+	lacks(t, s.get("/"), "Open Settings")
+	settings, _ := s.web.Store.Settings(t.Context())
+	if content, _ := os.ReadFile(marker); settings.DestinationID == "" || strings.TrimSpace(string(content)) != settings.DestinationID {
+		t.Errorf("marker %q, saved %q", content, settings.DestinationID)
+	}
+
+	// Another drive, or none: switching takes a confirmation.
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	contains(t, s.get("/settings"), "not the folder you chose before", "disconnected")
+	if resp, _ := s.do("POST", "/settings/folder", nil); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Error("switched without a confirmation")
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("marked a folder without a confirmation")
+	}
+	if resp, _ := s.do("POST", "/settings/folder", url.Values{"confirm": {"on"}}); resp.StatusCode != http.StatusSeeOther {
+		t.Error("could not switch")
+	}
+
+	s.web.Config.DestinationID = "fixed"
+	s.web.Drive.SetID("fixed")
+	lacks(t, s.get("/settings"), "Use this folder")
+	if resp, _ := s.do("POST", "/settings/folder", url.Values{"confirm": {"on"}}); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Error("overrode MEDIA_DEPOT_DESTINATION_ID")
+	}
 }
 
 func TestHealth(t *testing.T) {

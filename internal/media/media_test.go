@@ -62,7 +62,7 @@ func TestDriveIsRecognized(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, breakIt := range map[string]func(*Drive, string){
-		"no ID configured": func(d *Drive, _ string) { d.id = "" },
+		"no ID configured": func(d *Drive, _ string) { d.SetID("") },
 		"wrong marker":     func(_ *Drive, dir string) { write(t, filepath.Join(dir, MarkerFile), "drive-2") },
 		"huge marker":      func(_ *Drive, dir string) { write(t, filepath.Join(dir, MarkerFile), strings.Repeat("x", 5000)) },
 		"missing marker":   func(_ *Drive, dir string) { os.Remove(filepath.Join(dir, MarkerFile)) },
@@ -310,5 +310,36 @@ func TestCheckFolder(t *testing.T) {
 	var unavailable *UnavailableError
 	if err := d.CheckFolder("Movies/A/a.mp4"); !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "Movies") {
 		t.Errorf("read-only folder: %v", err)
+	}
+}
+
+func TestClaim(t *testing.T) {
+	dir := t.TempDir()
+	d := NewDrive(dir, "")
+	if entries, _ := os.ReadDir(dir); d.Check() == nil || len(entries) != 0 {
+		t.Fatal("used a folder nobody chose")
+	}
+	id, err := d.Claim()
+	if err != nil || len(id) < 20 {
+		t.Fatal(id, err)
+	}
+	if d.Check() == nil {
+		t.Error("accepted before the ID was saved")
+	}
+	d.SetID(id)
+	if err := d.Check(); err != nil {
+		t.Error(err)
+	}
+	if again, err := NewDrive(dir, "").Claim(); again != id || err != nil {
+		t.Errorf("a new installation did not adopt the marker: %q, %v", again, err)
+	}
+	for name, content := range map[string]string{"empty": " \n", "huge": strings.Repeat("x", 5000)} {
+		write(t, filepath.Join(dir, MarkerFile), content)
+		if _, err := d.Claim(); !unavailable(err) {
+			t.Errorf("%s marker: %v", name, err)
+		}
+	}
+	if _, err := NewDrive(filepath.Join(dir, "gone"), "").Claim(); !unavailable(err) {
+		t.Errorf("missing folder: %v", err)
 	}
 }

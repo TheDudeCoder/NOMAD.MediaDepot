@@ -129,6 +129,8 @@ type Settings struct {
 	VideoFormat         string   `json:"videoFormat"`
 	AudioFormat         string   `json:"audioFormat"`
 	DisabledProviders   []string `json:"disabledProviders"`
+	// DestinationID identifies the media folder the user chose. Empty before that.
+	DestinationID string `json:"destinationID"`
 }
 
 // DefaultSettings returns the settings of a new installation.

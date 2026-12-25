@@ -1,6 +1,7 @@
 {{define "content"}}
 <h1>Discover</h1>
 <p class="lead">Find films and audio you may keep, and save them for offline use.</p>
+{{if .Problem}}<p class="note">{{.Problem}} You can search, but not download. <a href="/settings">Open Settings</a></p>{{end}}
 <form id="search" class="panel" hx-get="/search" hx-target="#results" hx-sync="this:replace">
   <div class="row">
     <label class="grow">Keywords <input type="search" name="q" maxlength="200" placeholder="film noir, old time radio, gardening" autofocus></label>

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -35,21 +36,28 @@ var version = "dev"
 
 func main() {
 	var err error
-	switch {
-	case len(os.Args) == 1:
+	if len(os.Args) == 1 {
 		err = run()
-	case len(os.Args) == 2 && os.Args[1] == "healthcheck":
-		err = healthcheck()
-	case len(os.Args) == 3 && os.Args[1] == "backup":
-		err = backup(os.Args[2])
-	case len(os.Args) == 2 && os.Args[1] == "version":
-		fmt.Println(version)
-	default:
-		err = errors.New("usage: media-depot [healthcheck | backup FILE | version]")
+	} else if err = dropRoot(); err == nil { // "docker exec" starts commands as root too
+		err = command()
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "media-depot:", err)
 		os.Exit(1)
+	}
+}
+
+func command() error {
+	switch {
+	case len(os.Args) == 2 && os.Args[1] == "healthcheck":
+		return healthcheck()
+	case len(os.Args) == 3 && os.Args[1] == "backup":
+		return backup(os.Args[2])
+	case len(os.Args) == 2 && os.Args[1] == "version":
+		fmt.Println(version)
+		return nil
+	default:
+		return errors.New("usage: media-depot [healthcheck | backup FILE | version]")
 	}
 }
 
@@ -58,6 +66,11 @@ func run() error {
 	slog.SetDefault(log)
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
+		return err
+	}
+	paths := append(media.Folders(cfg.MediaDir), cfg.ConfigDir, filepath.Join(cfg.ConfigDir, "backups"))
+	database, _ := filepath.Glob(filepath.Join(cfg.ConfigDir, "mediadepot.db*")) // a restored backup may belong to root
+	if err := dropRoot(append(paths, database...)...); err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -75,7 +88,15 @@ func run() error {
 	if cfg.NoLogin {
 		log.Warn("The login is off. Everyone who can reach this address can use Media Depot")
 	}
-	drive := media.NewDrive(cfg.MediaDir, cfg.DestinationID)
+	id := cfg.DestinationID
+	if id == "" {
+		settings, err := db.Settings(ctx)
+		if err != nil {
+			return err
+		}
+		id = settings.DestinationID
+	}
+	drive := media.NewDrive(cfg.MediaDir, id)
 	if err := drive.Check(); err != nil {
 		log.Warn("Downloads are paused until the media drive is ready", "reason", err)
 	}

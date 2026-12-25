@@ -1,76 +1,52 @@
 # Install on Project NOMAD
 
-You need NOMAD v1.33 or newer (v1.36.1 or newer recommended), a terminal on the NOMAD computer, and internet access. **Only a test version, 1.0.0-rc.1, is available so far.**
+You need NOMAD v1.33 or newer (v1.36.1 or newer recommended) and internet access. **Only a test version, 1.0.0-rc.2, is available so far.**
 
-These steps follow NOMAD's source code but have not been tried on a real NOMAD yet. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md).
+These steps follow NOMAD's source code but have not been tried on a real NOMAD yet. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md). NOMAD's own help is in its **Docs**, under Supply Depot: "Bringing your own app".
 
-## 1. Choose the media folder
-
-Media Depot gets a folder of its own. Inside it, films go to `Movies` and everything else to `Audio`.
-
-**Simplest: inside NOMAD's media folder.** NOMAD's Jellyfin can already read it, and NOMAD shows no warning.
-
-```bash
-MEDIA=/opt/project-nomad/storage/media/media-depot
-```
-
-If you moved NOMAD's storage, use your new location here and below.
-
-**Or on an external drive**, for example `/mnt/media-drive/media-depot`. The drive must be mounted at the same place after every restart, so add it to `/etc/fstab` by its UUID (shown by `lsblk -f`) with the `nofail` option. NOMAD will warn that the folder is outside its storage; that is expected.
-
-```bash
-MEDIA=/mnt/media-drive/media-depot
-```
-
-## 2. Prepare the folders
-
-For an external drive, first make sure that it is connected: `findmnt /mnt/media-drive` must show it. Media Depot runs as user 1000 and needs to write to both folders.
-
-```bash
-CONFIG=/opt/project-nomad/storage/media-depot
-sudo mkdir -p "$CONFIG" "$MEDIA"
-sudo chown 1000:1000 "$CONFIG" "$MEDIA"
-echo "my-media-drive" | sudo tee "$MEDIA/.media-depot-destination"
-```
-
-exFAT and NTFS drives ignore `chown`. Mount them with `uid=1000,gid=1000` instead.
-
-The marker file lets Media Depot recognize the drive. If the drive is missing, the file is too, and nothing gets written to your boot drive by mistake.
-
-## 3. Add the app
+## 1. Add the app
 
 In NOMAD, open **Supply Depot** and choose **Add Custom App**.
 
 | Field | Value |
 |---|---|
-| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0-rc.1` |
+| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0-rc.2` |
 | Display Name | `Media Depot` |
 | Category | Media |
 | Port Mappings | Container port `8080`, host port as suggested, for example `8600` |
 | Volume Mounts | `/opt/project-nomad/storage/media-depot` → `/config` |
-| | your media folder from step 1, such as `/opt/project-nomad/storage/media/media-depot` → `/media` |
-| Environment Variables | `MEDIA_DEPOT_DESTINATION_ID=my-media-drive` |
-| | `TZ=America/Chicago` (optional, your time zone) |
-| | `MEDIA_DEPOT_AUTH=none` (optional, turns the login off) |
+| | `/opt/project-nomad/storage/media/media-depot` → `/media` |
 | Memory (MB) | `256` |
 | CPUs | `1` |
 
-Install it, then choose **Open**. Create your account right away: until then, anyone on your network could create it. With the login turned off, there is no account and the app opens directly.
+The folders are created for you. If you moved NOMAD's storage, use your new location instead of `/opt/project-nomad/storage`. To save on an external drive, see [below](#use-an-external-drive).
 
-From another device, open `http://` followed by your NOMAD's address and the host port.
+Optional environment variables: `TZ=America/Chicago` sets your time zone, and `MEDIA_DEPOT_AUTH=none` turns the login off.
 
-## 4. Connect Jellyfin
+## 2. Set it up
+
+1. Choose **Open**, or go to `http://` followed by your NOMAD's address and the host port.
+2. Create your account right away: until then, anyone on your network could create it. With the login turned off, go to **Settings** instead.
+3. Check the free space shown under **Media folder**, then choose **Use this folder**.
+
+Media Depot marks the folder with a small file, `.media-depot-destination`. If the folder is ever missing or replaced, for example because a drive is disconnected, Media Depot notices and writes nothing.
+
+## 3. Connect Jellyfin
 
 Download something first, so that the folders exist. Then, in Jellyfin, go to **Dashboard → Libraries**:
 
 - For films, add the folder `/media/media-depot/Movies` to your **Movies** library, or create one with it.
 - For audio, add a **Music** library (or **Books** for audiobooks) with the folder `/media/media-depot/Audio`.
 
-Choose these folders, not `/media` or `/media/media-depot` as a whole. Overlapping libraries make Jellyfin hide files.
+Choose these folders, not `/media` or `/media/media-depot` as a whole. Overlapping libraries make Jellyfin hide files. Scan the libraries after each batch of downloads, or let Jellyfin do it on its schedule.
 
-For an external drive, first open Jellyfin's **Manage → Edit** in NOMAD and add a volume mount from your media folder to `/media-depot`. The folders are then `/media-depot/Movies` and `/media-depot/Audio`.
+## Use an external drive
 
-Scan the libraries after each batch of downloads, or let Jellyfin do it on its schedule.
+This needs a terminal, because Linux must connect the drive at the same place after every restart. Add it to `/etc/fstab` by its UUID (shown by `lsblk -f`) with the `nofail` option. For exFAT and NTFS drives, also add `uid=1000,gid=1000`.
+
+Then use a folder on the drive, such as `/mnt/media-drive/media-depot`, for `/media`. NOMAD will warn that it is outside its storage; that is expected. Before you choose **Use this folder**, make sure that the free space fits the drive.
+
+For Jellyfin, open its **Manage → Edit** in NOMAD and add a volume mount from the same folder to `/media-depot`. Its folders are then `/media-depot/Movies` and `/media-depot/Audio`.
 
 ## Update, back up, remove
 
@@ -83,7 +59,7 @@ Scan the libraries after each batch of downloads, or let Jellyfin do it on its s
 | What you see | What to do |
 |---|---|
 | "The marker file … was not found" | Check that the drive is mounted. If you connected it after the app started, restart the app. |
-| "… does not match" | The text in the file and `MEDIA_DEPOT_DESTINATION_ID` must be the same. |
-| "… is not writable" or "… not allowed to write to the Movies folder" | Repeat the `chown` command from step 2. |
-| The app keeps restarting | Open **Logs**. Usually the config folder is not writable by user 1000. |
+| "… does not match" | Another drive is connected. If you want to use it from now on, choose it in **Settings**. |
+| "… is not writable" or "… not allowed to write to the Movies folder" | The folder belongs to another user. In a terminal, run `sudo chown 1000:1000` followed by its path on the NOMAD computer. |
+| The app keeps restarting | Open **Logs**. Usually the config folder belongs to a user other than root or 1000; use the same command for it. |
 | "While the login is off, open Media Depot by its IP address…" | Use the IP address or a name like `nomad.local`, or turn the login back on. |

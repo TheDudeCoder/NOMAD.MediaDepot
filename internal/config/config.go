@@ -18,7 +18,8 @@ type Config struct {
 	Addr      string
 	ConfigDir string
 	MediaDir  string
-	// DestinationID must match the contents of the marker file on the media drive.
+	// DestinationID, if set, must match the contents of the marker file on the media
+	// drive. Otherwise the user chooses the folder in the application.
 	DestinationID string
 	// SetupSecret, if not empty, is needed to create the administrator account.
 	SetupSecret string
