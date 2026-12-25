@@ -27,7 +27,7 @@ The browser test was run by hand and is not part of CI.
 ## Pending
 
 - The remaining checks on a real NOMAD, following [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md#finishing-the-test-on-a-nomad-system)
-- Jellyfin scanning and playing the saved files
+- Jellyfin scanning and playing saved films, and playback on a real NOMAD; saved audio was found and streamed by Jellyfin 10.11.11 on a PC
 - Physically unplugging a drive; tests simulate it by removing the marker file
 - Low-powered hardware, such as a Raspberry Pi
 - A live Library of Congress download; its files were tested with fixtures only

@@ -1,5 +1,14 @@
 {{define "content"}}
 <h1>Downloads</h1>
+<details class="panel" id="play"><summary><strong>How to watch and listen</strong></summary>
+  <p>Media Depot saves files; a media player such as Jellyfin plays them. Set this up once:</p>
+  <ol>
+    <li>In Jellyfin, open <strong>Dashboard → Libraries → Add Media Library</strong>.</li>
+    <li>For films, choose the content type <strong>Movies</strong> and Media Depot's <code>Movies</code> folder. For audio, choose <strong>Music</strong> and its <code>Audio</code> folder.</li>
+    <li>If you followed the NOMAD guide, Jellyfin has these folders as <code>/media/media-depot/Movies</code> and <code>/media/media-depot/Audio</code>.</li>
+  </ol>
+  <p>After later downloads, choose <strong>Scan All Libraries</strong> in Jellyfin's dashboard if they do not appear by themselves. Jellyfin may show a different album name, because it reads the name stored in the audio files.</p>
+</details>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{template "download-list" .}}
 {{end}}

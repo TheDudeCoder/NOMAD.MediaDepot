@@ -554,7 +554,7 @@ func TestHealth(t *testing.T) {
 	}
 	s.signIn()
 	contains(t, s.get("/settings"), "Not ready", "disconnected")
-	contains(t, s.get("/downloads"), "disconnected")
+	contains(t, s.get("/downloads"), "disconnected", "How to watch and listen")
 }
 
 func TestClientAddress(t *testing.T) {

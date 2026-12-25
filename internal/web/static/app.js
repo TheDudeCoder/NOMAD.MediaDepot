@@ -45,7 +45,8 @@
 
   document.body.addEventListener("htmx:beforeRequest", (e) => {
     if (e.detail.elt === picks) {
-      $("review-body").textContent = "Checking rights and files at the source. This can take a while for the Library of Congress…";
+      const slow = boxes().some((b) => b.checked && b.value.startsWith("library-of-congress|"));
+      $("review-body").textContent = "Checking rights and files at the source…" + (slow ? " The Library of Congress can take a while." : "");
       if (!review.open) { review.showModal(); }
     }
   });

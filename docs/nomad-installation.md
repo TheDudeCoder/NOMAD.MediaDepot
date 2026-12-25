@@ -38,7 +38,7 @@ Download something first, so that the folders exist. Then, in Jellyfin, go to **
 - For films, add the folder `/media/media-depot/Movies` to your **Movies** library, or create one with it.
 - For audio, add a **Music** library (or **Books** for audiobooks) with the folder `/media/media-depot/Audio`.
 
-Choose these folders, not `/media` or `/media/media-depot` as a whole. Overlapping libraries make Jellyfin hide files. Scan the libraries after each batch of downloads, or let Jellyfin do it on its schedule.
+Choose these folders, not `/media` or `/media/media-depot` as a whole. Overlapping libraries make Jellyfin hide files. Scan the libraries after each batch of downloads, or let Jellyfin do it on its schedule. Album names come from the audio files, so they can differ from the titles in Media Depot.
 
 ## Use an external drive
 
