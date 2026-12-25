@@ -7,6 +7,24 @@
     if (e.target instanceof HTMLImageElement && e.target.closest(".thumb")) { e.target.remove(); }
   }, true);
 
+  const player = $("player");
+  if (player) {
+    const screen = $("screen");
+    document.addEventListener("click", (e) => {
+      const link = e.target.closest("a.play");
+      if (!link || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+      e.preventDefault();
+      $("playing").textContent = link.dataset.title;
+      $("play-error").hidden = true;
+      player.classList.toggle("audio", !/\.(mp4|m4v|webm)$/i.test(new URL(link.href).searchParams.get("path")));
+      player.hidden = false;
+      screen.src = link.href;
+      screen.play().catch(() => { /* the error event or the controls take over */ });
+    });
+    screen.addEventListener("error", () => { if (screen.hasAttribute("src")) { $("play-error").hidden = false; } });
+    $("stop").addEventListener("click", () => { screen.pause(); screen.removeAttribute("src"); screen.load(); player.hidden = true; });
+  }
+
   const picks = $("picks");
   if (!picks) { return; }
   const review = $("review");

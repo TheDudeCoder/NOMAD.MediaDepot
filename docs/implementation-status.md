@@ -8,7 +8,7 @@ Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
 - Media folder choice in the app, media drive protection, Jellyfin layout, metadata files
 - Account setup, optional no-login mode, sessions, throttling, cross-site protection
-- Discover, Downloads and Settings pages for desktop and phone, with Day Ops and Night Ops themes
+- Discover, Downloads, Library and Settings pages for desktop and phone, with Day Ops and Night Ops themes
 - Container, smoke test, CI and release workflows, documentation
 
 ## Test results
@@ -39,6 +39,7 @@ The browser test was run by hand and is not part of CI.
 - **LibriVox search** uses the Internet Archive's index of LibriVox's collection, because LibriVox's own search is too limited.
 - **Same item in two sources:** LibriVox recordings appear under LibriVox when both are searched. A file is downloaded once, whichever source it came through.
 - **Interrupted downloads** stay paused after a restart until the user resumes them.
+- **Library** plays saved files without converting them and leaves playlists, resuming and TV apps to Jellyfin. Deleting needs the login.
 - **Login** is on by default and can be turned off. New installations let the first visitor create the account; a setup secret is optional.
 - **Starting as root:** only to take over folders that Docker created for root, so that installing needs no terminal. The program then switches to user 1000 for good.
 - **Posters** are not saved.

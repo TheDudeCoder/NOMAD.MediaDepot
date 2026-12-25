@@ -1,6 +1,6 @@
 # Install on Project NOMAD
 
-You need NOMAD v1.33 or newer (v1.36.1 or newer recommended) and internet access. **Only a test version, 1.0.0-rc.3, is available so far.**
+You need NOMAD v1.33 or newer (v1.36.1 or newer recommended) and internet access. **Only a test version, 1.0.0-rc.4, is available so far.**
 
 Installing and setting up work on NOMAD v1.35.3; other parts are still being tested. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md). NOMAD's own help is in its **Docs**, under Supply Depot: "Bringing your own app".
 
@@ -10,7 +10,7 @@ In NOMAD, open **Supply Depot** and choose **Add Custom App**.
 
 | Field | Value |
 |---|---|
-| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0-rc.3` |
+| Docker Image | `ghcr.io/thedudecoder/media-depot:1.0.0-rc.4` |
 | Display Name | `Media Depot` |
 | Category | Media |
 | Port Mappings | Container port `8080`, host port as suggested, for example `8600` |
@@ -31,9 +31,9 @@ Optional environment variables: `TZ=America/Chicago` sets your time zone, and `M
 
 Media Depot marks the folder with a small file, `.media-depot-destination`. If the folder is ever missing or replaced, for example because a drive is disconnected, Media Depot notices and writes nothing.
 
-## 3. Connect Jellyfin
+## 3. Connect Jellyfin (optional)
 
-Download something first, so that the folders exist. Then, in Jellyfin, go to **Dashboard → Libraries**:
+The **Library** page plays saved files in your browser. For TVs and phones, use Jellyfin. Download something first, so that the folders exist. Then, in Jellyfin, go to **Dashboard → Libraries**:
 
 - For films, add the folder `/media/media-depot/Movies` to your **Movies** library, or create one with it.
 - For audio, add a **Music** library (or **Books** for audiobooks) with the folder `/media/media-depot/Audio`.

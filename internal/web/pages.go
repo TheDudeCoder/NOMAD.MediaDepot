@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -310,6 +311,11 @@ func (j jobView) Unfinished() bool { return j.State != store.Completed && j.Stat
 
 // MegabytesPerSecond is the current speed.
 func (j jobView) MegabytesPerSecond() float64 { return j.Speed / 1e6 }
+
+// FileName finds the finished file in the library.
+func (j jobView) FileName() string {
+	return strings.TrimSuffix(path.Base(j.RelPath), path.Ext(j.RelPath))
+}
 
 type downloadsData struct {
 	Jobs           []jobView

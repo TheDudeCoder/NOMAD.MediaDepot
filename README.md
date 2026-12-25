@@ -6,6 +6,7 @@ Media Depot is a small self-hosted web app that finds films and audio you may le
 
 - Searches the **Internet Archive**, **LibriVox** and the **Library of Congress**. No API keys or accounts.
 - Only offers files whose metadata shows an approved license or a US government publisher, and saves that evidence next to each file.
+- Plays what you saved in the browser, or through Jellyfin.
 - Pauses, resumes and verifies downloads, also after a power cut.
 - Refuses to write anything unless it recognizes your media drive.
 - Has NOMAD's Day Ops (light) and Night Ops (dark) themes. Switch at the bottom of any page; each browser remembers its own choice.
@@ -57,7 +58,9 @@ Give Jellyfin the same host folder, then add two libraries and scan them:
 - `Movies` as content type **Movies**
 - `Audio` as content type **Music**, or **Books** if you mainly save audiobooks
 
-Jellyfin does all playback. Internet access is needed only to search and download; saved files and the download history work offline.
+The **Library** page also plays saved files in your browser and can delete them. Files your browser cannot play can be downloaded; Media Depot does not convert formats. Use Jellyfin for TVs, phones, playlists and resuming where you stopped.
+
+Internet access is needed only to search and download; saved files and the download history work offline.
 
 ## What you will and won't find
 

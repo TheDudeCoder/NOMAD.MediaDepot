@@ -88,6 +88,7 @@
         · {{if eq .State "completed"}}{{bytes .Received}}, {{date .CompletedAt}}{{else}}{{bytes .Received}} of {{if .Expected}}{{bytes .Expected}}{{else}}unknown size{{end}}{{if and (eq .State "active") .Speed}}, {{printf "%.1f" .MegabytesPerSecond}} MB/s{{end}}{{end}}</p>
       {{if .Message}}<p class="note">{{.Message}}</p>{{end}}
       <p class="meta path">{{.RelPath}}</p>
+      {{if eq .State "completed"}}<p><a href="/library?q={{.FileName}}">Play in Library</a></p>{{end}}
       <p class="meta">{{.RightsLabel}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{if .LicenseURL}} · <a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a>{{end}}</p>
       <div class="actions">
         {{if or (eq .State "active") (eq .State "queued")}}<button type="button" class="quiet" id="pause-{{.ID}}" hx-post="/downloads/{{.ID}}/pause" hx-target="#downloads" hx-swap="outerHTML">Pause</button>{{end}}

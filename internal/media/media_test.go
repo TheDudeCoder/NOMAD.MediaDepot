@@ -343,3 +343,102 @@ func TestClaim(t *testing.T) {
 		t.Errorf("missing folder: %v", err)
 	}
 }
+
+func TestLibrary(t *testing.T) {
+	d, dir := newDrive(t)
+	if titles, err := d.Library(); err != nil || len(titles) != 0 {
+		t.Fatal(titles, err)
+	}
+	save := func(kind provider.Kind, id, rel string) {
+		write(t, filepath.Join(dir, filepath.FromSlash(rel)), "media")
+		item := provider.Item{ProviderID: "p", ID: id, Kind: kind, Title: "Item " + id, Creator: "Someone"}
+		if err := d.WriteSidecars(item, provider.File{ID: rel, Title: rel}, rel); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(provider.Audio, "b", "Audio/Book [b]/02 - Two.mp3")
+	save(provider.Audio, "b", "Audio/Book [b]/01 - One.mp3")
+	save(provider.Video, "f", "Movies/Film (1950) [f]/Film (1950).mp4")
+	// None of this is ours, or it must not be reachable.
+	write(t, filepath.Join(dir, "Movies", "Mine", "mine.mp4"), "x")
+	write(t, filepath.Join(dir, "Movies", "Other", "a.mp4"), "x")
+	write(t, filepath.Join(dir, "Movies", "Other", "source.json"), `{"generator":"Another app","files":[{"savedAs":"a.mp4"}]}`)
+	write(t, filepath.Join(dir, "Audio", "Forged", "source.json"), `{"generator":"Media Depot","files":[{"savedAs":"../Book [b]/01 - One.mp3"},{"savedAs":"..\\x.mp3"},{"savedAs":"source.json"},{"savedAs":""}]}`)
+
+	titles, err := d.Library()
+	if err != nil || len(titles) != 2 || titles[0].Name != "Film (1950)" || titles[1].Name != "Item b" || titles[1].Size() != 10 || titles[1].Files[0].Name != "01 - One" {
+		t.Fatalf("%+v %v", titles, err)
+	}
+	refused := []string{
+		"", ".", "/", "Audio", "Audio/", "Audio/Nope", "Audio/Nope/x.mp3", "Audio/Book [b]/source.json", "Audio/Book [b]/03.mp3",
+		"Movies/Mine", "Movies/Mine/mine.mp4", "Movies/Other", "Movies/Other/a.mp4", "Audio/Forged/x.mp3", "Audio/../" + MarkerFile, "Audio/Book [b]/../../" + MarkerFile,
+		MarkerFile, "Photos/x/y.mp4", "Audio/Book [b]/x/01 - One.mp3",
+	}
+	for _, rel := range refused {
+		if f, _, err := d.OpenSaved(rel); !errors.Is(err, ErrNotSaved) {
+			t.Errorf("opened %q: %v", rel, err)
+			if f != nil {
+				f.Close()
+			}
+		}
+		if removed, err := d.RemoveSaved(rel); len(removed) != 0 || !errors.Is(err, ErrNotSaved) {
+			t.Errorf("removed %q: %v, %v", rel, removed, err)
+		}
+	}
+	f, _, err := d.OpenSaved("Audio/Book [b]/01 - One.mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	// One file: the rest of the title stays.
+	if removed, err := d.RemoveSaved("Audio/Book [b]/01 - One.mp3"); err != nil || len(removed) != 1 {
+		t.Fatal(removed, err)
+	}
+	if s := read(t, filepath.Join(dir, "Audio", "Book [b]", "source.json")); strings.Contains(s, "One") || !strings.Contains(s, "Two") {
+		t.Error(s)
+	}
+	// The last file takes the information files and the folder along.
+	if _, err := d.RemoveSaved("Audio/Book [b]/02 - Two.mp3"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Audio", "Book [b]")); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("the empty folder stayed")
+	}
+	// Files that are not ours stay.
+	write(t, filepath.Join(dir, "Movies", "Film (1950) [f]", "holiday.mp4"), "x")
+	if removed, err := d.RemoveSaved("Movies/Film (1950) [f]"); err != nil || len(removed) != 1 {
+		t.Fatal(removed, err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(dir, "Movies", "Film (1950) [f]")); len(left) != 1 || left[0].Name() != "holiday.mp4" {
+		t.Errorf("left %v", left)
+	}
+	for _, name := range []string{"Movies/Mine/mine.mp4", "Movies/Other/a.mp4", "Movies/Other/source.json", MarkerFile} {
+		read(t, filepath.Join(dir, filepath.FromSlash(name)))
+	}
+	write(t, filepath.Join(dir, MarkerFile), "drive-2")
+	if _, err := d.Library(); !unavailable(err) {
+		t.Errorf("listed another drive: %v", err)
+	}
+}
+
+func TestLibraryRefusesLinks(t *testing.T) {
+	d, dir := newDrive(t)
+	outside := t.TempDir()
+	write(t, filepath.Join(outside, "a.mp3"), "x")
+	manifest := `{"generator":"Media Depot","files":[{"savedAs":"a.mp3"}]}`
+	write(t, filepath.Join(outside, "source.json"), manifest)
+	write(t, filepath.Join(dir, "Audio", "B", "source.json"), manifest)
+	if err := errors.Join(os.Symlink(outside, filepath.Join(dir, "Audio", "A")), os.Symlink(filepath.Join(outside, "a.mp3"), filepath.Join(dir, "Audio", "B", "a.mp3"))); err != nil {
+		t.Skip("cannot create links here:", err)
+	}
+	for _, rel := range []string{"Audio/A/a.mp3", "Audio/B/a.mp3"} {
+		if _, _, err := d.OpenSaved(rel); !errors.Is(err, ErrNotSaved) {
+			t.Errorf("opened %s: %v", rel, err)
+		}
+	}
+	if _, err := d.RemoveSaved("Audio/A"); !errors.Is(err, ErrNotSaved) {
+		t.Error(err)
+	}
+	read(t, filepath.Join(outside, "a.mp3"))
+}

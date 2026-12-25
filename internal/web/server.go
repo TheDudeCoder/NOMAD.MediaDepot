@@ -73,6 +73,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("POST /downloads/resume-all", s.resumeAll)
 	private.HandleFunc("POST /downloads/clear", s.clearFinished)
 	private.HandleFunc("POST /downloads/{id}/{action}", s.changeJob)
+	private.HandleFunc("GET /library", s.library)
+	private.HandleFunc("GET /library/file", s.savedFile)
 	private.HandleFunc("GET /settings", s.settings)
 	private.HandleFunc("POST /settings", s.saveSettings)
 	private.HandleFunc("POST /settings/folder", s.chooseFolder)
@@ -89,6 +91,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	} else {
 		private.HandleFunc("POST /settings/password", s.changePassword)
 		private.HandleFunc("POST /logout", s.logout)
+		private.HandleFunc("POST /library/remove", s.removeSaved)
 		mux.HandleFunc("GET /setup", s.setupForm)
 		mux.HandleFunc("POST /setup", s.setup)
 		mux.HandleFunc("GET /login", s.loginForm)
@@ -111,7 +114,7 @@ func (s *Server) parseTemplates() error {
 		"has":      func(list []string, v string) bool { return slices.Contains(list, v) },
 	}
 	s.pages = map[string]*template.Template{}
-	for _, name := range []string{"discover", "downloads", "settings", "login", "setup", "error"} {
+	for _, name := range []string{"discover", "downloads", "library", "settings", "login", "setup", "error"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/partials.html", "templates/"+name+".html")
 		if err != nil {
 			return err
@@ -237,7 +240,7 @@ func (s *Server) secureHeaders(next http.Handler) http.Handler {
 			}
 		}
 	}
-	policy := "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' " + strings.Join(images, " ") +
+	policy := "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self'; img-src 'self' " + strings.Join(images, " ") +
 		"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -395,6 +398,8 @@ func (s *Server) userMessage(err error) string {
 		return err.Error()
 	case errors.Is(err, provider.ErrNotFound):
 		return "Not found at the source."
+	case errors.Is(err, media.ErrNotSaved):
+		return "This file is no longer in the library."
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The source took too long to answer. Try again."
 	}

@@ -42,7 +42,7 @@ Media, settings and history are kept. Do this without a long break: while the lo
 
 If you reconnect a drive while the container runs, restart the container. Docker does not pass new mounts to running containers by default.
 
-Media Depot never deletes or overwrites finished media. **Cancel** deletes only that download's unfinished file. Unfinished files are in `.media-depot-partial` on the media drive.
+Media Depot never overwrites finished media and deletes it only when you choose **Delete** in the **Library**. That is permanent. It covers only files listed in the folder's `source.json`, plus the information files (`source.json`, `attribution.txt`, `movie.nfo`) when the last media file goes. While the login is off, deleting is not available. **Cancel** deletes only that download's unfinished file. Unfinished files are in `.media-depot-partial` on the media drive.
 
 ## Health and logs
 

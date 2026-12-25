@@ -188,7 +188,7 @@ func TestEverythingNeedsLogin(t *testing.T) {
 	s := newSite(t)
 	paths := []struct{ method, path string }{
 		{"GET", "/"}, {"GET", "/search?q=x"}, {"GET", "/search/one?q=x"}, {"POST", "/review"}, {"GET", "/downloads"}, {"GET", "/downloads/list"}, {"POST", "/downloads"},
-		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/settings"}, {"POST", "/settings"}, {"POST", "/settings/folder"},
+		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/library"}, {"GET", "/library/file?path=x"}, {"POST", "/library/remove"}, {"GET", "/settings"}, {"POST", "/settings"}, {"POST", "/settings/folder"},
 		{"POST", "/settings/password"}, {"POST", "/logout"}, {"GET", "/unknown"},
 	}
 	for _, want := range []string{"/setup", "/login"} {
@@ -586,5 +586,83 @@ func TestLargeBodiesAreRefused(t *testing.T) {
 		if resp.StatusCode < 400 {
 			t.Error(resp.StatusCode)
 		}
+	}
+}
+
+// save puts a finished download with the given contents on the drive.
+func (s *site) save(rel, content string) {
+	s.t.Helper()
+	file := filepath.Join(s.dir, filepath.FromSlash(rel))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(content), 0o644)); err != nil {
+		s.t.Fatal(err)
+	}
+	item := provider.Item{ProviderID: "one", ID: "x", Kind: provider.Audio, Title: "<b>Tales</b>", Creator: "Ann"}
+	if err := s.web.Drive.WriteSidecars(item, provider.File{ID: rel, Title: rel}, rel); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func TestLibrary(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	contains(t, s.get("/library"), "Nothing here yet")
+	const first, second = "Audio/Tales [x]/01 - A & B #1.mp3", "Audio/Tales [x]/02 - Next.mp3"
+	s.save(first, "0123456789")
+	s.save(second, "abc")
+	if ok, err := s.web.Store.AddJob(t.Context(), store.Job{ID: "j", Canonical: "c", RelPath: first, State: store.Completed}); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, err := s.web.Store.Move(t.Context(), "j", store.Completed, store.Queued); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	page := s.get("/library")
+	contains(t, page, "&lt;b&gt;Tales", "2 files", "Delete all 2 files", "path=Audio%2fTales%20%5bx%5d%2f01%20-%20A%20%26%20B%20%231.mp3")
+	contains(t, s.get("/library?q=NEXT"), "Tales")
+	contains(t, s.get("/library?q=nothing"), "0 titles")
+	contains(t, s.get("/library?page=99"), "Tales")
+	contains(t, s.get("/downloads"), "Play in Library")
+
+	target := "/library/file?path=" + url.QueryEscape(first)
+	resp, body := s.do("GET", target, nil, "Range", "bytes=2-4")
+	if resp.StatusCode != http.StatusPartialContent || body != "234" || resp.Header.Get("Content-Type") != "audio/mpeg" || resp.Header.Get("Content-Disposition") != "" {
+		t.Errorf("%d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	contains(t, resp.Header.Get("Content-Security-Policy"), "media-src 'self'")
+	if resp, _ := s.do("GET", target+"&download=1", nil); !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
+		t.Error(resp.Header)
+	}
+	for _, bad := range []string{"", media.MarkerFile, "Audio/Tales [x]/source.json", "../x"} {
+		if resp, _ := s.do("GET", "/library/file?path="+url.QueryEscape(bad), nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%q: %d", bad, resp.StatusCode)
+		}
+	}
+
+	if resp, _ := s.do("POST", "/library/remove", url.Values{"path": {first}}, "Origin", "http://evil.example"); resp.StatusCode != http.StatusForbidden {
+		t.Error("another website can delete files")
+	}
+	if resp, _ := s.do("POST", "/library/remove", url.Values{"path": {first}}, "HX-Request", "true"); resp.Header.Get("HX-Redirect") != "/library?removed=1" {
+		t.Error(resp.StatusCode, resp.Header)
+	}
+	page = s.get("/library?removed=1")
+	contains(t, page, "Deleted.", "02 - Next")
+	lacks(t, page, "A &amp; B", "Delete all")
+	lacks(t, s.get("/downloads"), "Play in Library")
+	if resp, _ := s.do("GET", target, nil); resp.StatusCode != http.StatusNotFound {
+		t.Error("a deleted file still plays")
+	}
+}
+
+func TestLibraryWithoutLogin(t *testing.T) {
+	s := newSiteWith(t, "", true)
+	const rel = "Audio/Tales [x]/01.mp3"
+	s.save(rel, "abc")
+	page := s.get("/library")
+	contains(t, page, "Play")
+	lacks(t, page, "Delete")
+	if resp, _ := s.do("POST", "/library/remove", url.Values{"path": {rel}}); resp.StatusCode < 400 {
+		t.Error(resp.StatusCode)
+	}
+	if got := s.get("/library/file?path=" + url.QueryEscape(rel)); got != "abc" {
+		t.Error(got)
 	}
 }

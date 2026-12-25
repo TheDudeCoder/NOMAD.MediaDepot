@@ -111,6 +111,11 @@ func (d *Drive) readSource(rel string) (s source, ours bool, err error) {
 	if err != nil {
 		return s, false, err
 	}
+	return decodeSource(r)
+}
+
+// decodeSource reads a source.json, reporting whether this application wrote it, and closes r.
+func decodeSource(r io.ReadCloser) (s source, ours bool, err error) {
 	defer r.Close()
 	err = json.NewDecoder(io.LimitReader(r, 16<<20)).Decode(&s)
 	var syntax *json.SyntaxError

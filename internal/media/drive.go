@@ -356,11 +356,19 @@ func (d *Drive) writeFile(rel string, content []byte, replace bool) error {
 		return err
 	}
 	defer root.Close()
-	if err := errors.Join(plainFolders(root, path.Dir(rel)), root.MkdirAll(partialDir, 0o755)); err != nil {
+	if err := plainFolders(root, path.Dir(rel)); err != nil {
 		return err
 	}
 	existing, _, err := find(root, rel)
 	if err != nil || (existing != "" && !replace) {
+		return err
+	}
+	return replaceFile(root, rel, content)
+}
+
+// replaceFile writes a complete file or none.
+func replaceFile(root *os.Root, rel string, content []byte) error {
+	if err := root.MkdirAll(partialDir, 0o755); err != nil {
 		return err
 	}
 	temporary := path.Join(partialDir, "write-"+rand.Text())

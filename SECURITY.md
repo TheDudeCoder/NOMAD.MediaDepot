@@ -11,6 +11,7 @@ Report problems privately through **Security → Report a vulnerability** on the
 | Malicious websites | `SameSite=Strict` cookies, cross-origin checks, and a strict content security policy. With the login off, only IP addresses, local names and trusted proxies are accepted. |
 | Hostile metadata | Shown as plain text; file names are rebuilt from safe characters |
 | Requests to internal systems | HTTPS only, to each source's own domains, checked on every redirect; private addresses are refused after name resolution |
+| Playing or deleting other files | Only files that Media Depot recorded in the folder's `source.json` can be played or deleted |
 | Files outside the media folder | All access goes through a directory handle that cannot leave it, and links are refused |
 | Wrong or missing drive | Nothing is written without the marker file made when you chose the folder |
 
@@ -22,7 +23,7 @@ The container holds only the program, licenses and TLS certificates. It does not
 
 - It is made for a trusted home network, not the public internet.
 - On a new installation, the first visitor creates the administrator account. Create yours right away, or set `MEDIA_DEPOT_SETUP_SECRET` so that only someone who knows it can.
-- With `MEDIA_DEPOT_AUTH=none`, everyone who can reach the app can search, download, cancel downloads, change settings and set a new password.
+- With `MEDIA_DEPOT_AUTH=none`, everyone who can reach the app can search, download, cancel downloads, play saved files, change settings and set a new password. Deleting saved files is not available then.
 - Without an HTTPS proxy, passwords and cookies cross your network unencrypted.
 - Thumbnails load directly from the sources, so they can see your browser's IP address.
 - The marker file guards against accidents. It does not prove a drive's identity.

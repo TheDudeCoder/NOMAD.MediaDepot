@@ -190,3 +190,9 @@ func (s *Store) ClearFinished(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, "DELETE FROM jobs WHERE state IN ('completed', 'canceled')")
 	return err
 }
+
+// ForgetCompleted removes the entry of a finished download whose file was deleted.
+func (s *Store) ForgetCompleted(ctx context.Context, relPath string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM jobs WHERE rel_path = ? AND state = 'completed'", relPath)
+	return err
+}

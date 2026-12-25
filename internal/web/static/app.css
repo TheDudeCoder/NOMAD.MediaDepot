@@ -62,6 +62,10 @@ button:hover { background: var(--accent-hover); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.quiet { color: var(--text); background: transparent; border-color: var(--soft); }
 button.quiet:hover { background: var(--bg); }
+a.button { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .5rem 1.2rem; font-weight: 600; color: #fff; background: var(--accent); border: 1px solid var(--accent); border-radius: .4rem; text-decoration: none; }
+a.button:hover { background: var(--accent-hover); }
+a.button.quiet { color: var(--text); background: transparent; border-color: var(--soft); }
+a.button.quiet:hover { background: var(--bg); }
 button.danger { color: var(--no-text); border-color: var(--no-text); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
 .alert, .note, .notice { padding: .6rem .8rem; border-radius: .4rem; }
@@ -89,6 +93,15 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .review-item { border-top: 1px solid var(--line); padding: .8rem 0; }
 .files { max-height: 18rem; overflow: auto; }
 .files span { flex: 1; overflow-wrap: anywhere; }
+.title { margin: .6rem 0; padding: .6rem 1rem; }
+.title summary { overflow-wrap: anywhere; }
+.saved { list-style: none; padding: 0; margin: 0; }
+.saved li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); }
+.saved .name { flex: 1 1 16rem; overflow-wrap: anywhere; }
+.player { position: fixed; inset: auto 0 0; z-index: 4; max-height: 90dvh; padding: .7rem 1rem; background: var(--panel); border-top: 2px solid var(--mark); }
+.player strong { overflow-wrap: anywhere; }
+.player video { display: block; width: 100%; max-width: 72rem; max-height: 65dvh; margin: .5rem auto 0; background: #000; }
+.player.audio video { height: 3.5rem; background: none; }
 .total { font-weight: 600; }
 .total.over { color: var(--no-text); }
 .confirm { margin: .8rem 0; }
