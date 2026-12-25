@@ -6,10 +6,9 @@ Report problems privately through **Security → Report a vulnerability** on the
 
 | Risk | Protection |
 |---|---|
-| Someone on the network claims a new installation | Setup needs a secret from the container's settings or log |
 | Password guessing | bcrypt, and a five-minute block per address after five failures |
 | Stolen database | Session tokens are stored only as hashes |
-| Malicious websites | `SameSite=Strict` cookies, cross-origin checks, and a strict content security policy |
+| Malicious websites | `SameSite=Strict` cookies, cross-origin checks, and a strict content security policy. With the login off, only IP addresses, local names and trusted proxies are accepted. |
 | Hostile metadata | Shown as plain text; file names are rebuilt from safe characters |
 | Requests to internal systems | HTTPS only, to each source's own domains, checked on every redirect; private addresses are refused after name resolution |
 | Files outside the media folder | All access goes through a directory handle that cannot leave it, and links are refused |
@@ -20,6 +19,8 @@ The container runs as user 1000 and holds only the program and TLS certificates.
 ## Limits
 
 - It is made for a trusted home network, not the public internet.
+- On a new installation, the first visitor creates the administrator account. Create yours right away, or set `MEDIA_DEPOT_SETUP_SECRET` so that only someone who knows it can.
+- With `MEDIA_DEPOT_AUTH=none`, everyone who can reach the app can search, download, cancel downloads and change settings.
 - Without an HTTPS proxy, passwords and cookies cross your network unencrypted.
 - Thumbnails load directly from the sources, so they can see your browser's IP address.
 - The marker file guards against accidents. It does not prove a drive's identity.

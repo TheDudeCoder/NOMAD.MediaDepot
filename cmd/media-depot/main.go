@@ -68,9 +68,12 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	accounts, err := auth.New(ctx, db, cfg.SetupSecret, auth.DefaultCost, log)
+	accounts, err := auth.New(db, cfg.SetupSecret, auth.DefaultCost)
 	if err != nil {
 		return err
+	}
+	if cfg.NoLogin {
+		log.Warn("The login is off. Everyone who can reach this address can use Media Depot")
 	}
 	drive := media.NewDrive(cfg.MediaDir, cfg.DestinationID)
 	if err := drive.Check(); err != nil {

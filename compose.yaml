@@ -9,6 +9,7 @@ services:
       - "8600:8080"
     environment:
       MEDIA_DEPOT_DESTINATION_ID: ${MEDIA_DEPOT_DESTINATION_ID:?set it in .env}
+      MEDIA_DEPOT_AUTH: ${MEDIA_DEPOT_AUTH:-login}
       MEDIA_DEPOT_SETUP_SECRET: ${MEDIA_DEPOT_SETUP_SECRET:-}
       TZ: ${TZ:-Etc/UTC}
     volumes:

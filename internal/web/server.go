@@ -75,18 +75,24 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("POST /downloads/{id}/{action}", s.changeJob)
 	private.HandleFunc("GET /settings", s.settings)
 	private.HandleFunc("POST /settings", s.saveSettings)
-	private.HandleFunc("POST /settings/password", s.changePassword)
-	private.HandleFunc("POST /logout", s.logout)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(time.Hour, http.FileServerFS(static))))
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 	mux.HandleFunc("GET /health/ready", s.ready)
-	mux.HandleFunc("GET /setup", s.setupForm)
-	mux.HandleFunc("POST /setup", s.setup)
-	mux.HandleFunc("GET /login", s.loginForm)
-	mux.HandleFunc("POST /login", s.login)
-	mux.Handle("/", s.requireLogin(private))
+	if s.Config.NoLogin {
+		mux.Handle("GET /setup", http.RedirectHandler("/", http.StatusSeeOther))
+		mux.Handle("GET /login", http.RedirectHandler("/", http.StatusSeeOther))
+		mux.Handle("/", s.requireLocalName(private))
+	} else {
+		private.HandleFunc("POST /settings/password", s.changePassword)
+		private.HandleFunc("POST /logout", s.logout)
+		mux.HandleFunc("GET /setup", s.setupForm)
+		mux.HandleFunc("POST /setup", s.setup)
+		mux.HandleFunc("GET /login", s.loginForm)
+		mux.HandleFunc("POST /login", s.login)
+		mux.Handle("/", s.requireLogin(private))
+	}
 
 	// Refuses state-changing requests that another website makes the browser send.
 	csrf := http.NewCrossOriginProtection()
@@ -192,6 +198,34 @@ func (s *Server) requireLogin(next http.Handler) http.Handler {
 	})
 }
 
+// requireLocalName stands in for the login when that is off. A website could
+// point its own domain at this server to make a visitor's browser use it (DNS
+// rebinding), so only names that no public website can have are accepted.
+func (s *Server) requireLocalName(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		remote, _ := netip.ParseAddrPort(r.RemoteAddr)
+		if !isLocalName(r.Host) && !s.trustedProxy(remote.Addr().Unmap()) {
+			http.Error(w, "While the login is off, open Media Depot by its IP address or a local name such as nomad.local.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isLocalName accepts IP addresses, names without a dot, and private-network domains.
+func isLocalName(host string) bool {
+	name := strings.ToLower((&url.URL{Host: host}).Hostname())
+	if _, err := netip.ParseAddr(name); err == nil {
+		return true
+	}
+	if name == "" || !strings.Contains(name, ".") {
+		return name != ""
+	}
+	return slices.ContainsFunc([]string{".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain"}, func(suffix string) bool {
+		return strings.HasSuffix(name, suffix)
+	})
+}
+
 func (s *Server) secureHeaders(next http.Handler) http.Handler {
 	var images []string
 	for _, p := range s.AllProviders {
@@ -241,15 +275,16 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "ready")
 }
 
+func (s *Server) trustedProxy(a netip.Addr) bool {
+	return slices.ContainsFunc(s.Config.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
 // client returns the browser's address and whether it used HTTPS. Forwarding
 // headers count only when a trusted proxy sent them.
 func (s *Server) client(r *http.Request) (netip.Addr, bool) {
 	remote, _ := netip.ParseAddrPort(r.RemoteAddr)
 	ip := remote.Addr().Unmap()
-	trusted := func(a netip.Addr) bool {
-		return slices.ContainsFunc(s.Config.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(a) })
-	}
-	if !trusted(ip) {
+	if !s.trustedProxy(ip) {
 		return ip, r.TLS != nil
 	}
 	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
@@ -258,7 +293,7 @@ func (s *Server) client(r *http.Request) (netip.Addr, bool) {
 		if err != nil {
 			break
 		}
-		if ip = addr.Unmap(); !trusted(ip) {
+		if ip = addr.Unmap(); !s.trustedProxy(ip) {
 			break
 		}
 	}
@@ -273,7 +308,10 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, token stri
 	})
 }
 
-type loginData struct{ Error, UserName string }
+type loginData struct {
+	Error, UserName string
+	NeedsSecret     bool // setup only
+}
 
 func (s *Server) setupForm(w http.ResponseWriter, r *http.Request) {
 	if done, err := s.Auth.IsSetUp(r.Context()); err != nil {
@@ -281,7 +319,7 @@ func (s *Server) setupForm(w http.ResponseWriter, r *http.Request) {
 	} else if done {
 		redirect(w, r, "/login")
 	} else {
-		s.page(w, r, http.StatusOK, "setup", "Set up", loginData{})
+		s.page(w, r, http.StatusOK, "setup", "Set up", loginData{NeedsSecret: s.Auth.NeedsSecret()})
 	}
 }
 
@@ -294,7 +332,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 		token, err = s.Auth.SetUp(r.Context(), ip, r.FormValue("secret"), name, r.FormValue("password"))
 	}
 	if err != nil {
-		s.page(w, r, http.StatusUnprocessableEntity, "setup", "Set up", loginData{s.userMessage(err), name})
+		s.page(w, r, http.StatusUnprocessableEntity, "setup", "Set up", loginData{s.userMessage(err), name, s.Auth.NeedsSecret()})
 		return
 	}
 	s.Log.Info("Administrator account created", "ip", ip)
@@ -318,7 +356,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	token, err := s.Auth.Login(r.Context(), ip, name, r.FormValue("password"))
 	if err != nil {
 		s.Log.Warn("Sign-in failed", "ip", ip)
-		s.page(w, r, http.StatusUnauthorized, "login", "Sign in", loginData{s.userMessage(err), name})
+		s.page(w, r, http.StatusUnauthorized, "login", "Sign in", loginData{Error: s.userMessage(err), UserName: name})
 		return
 	}
 	s.startSession(w, r, token)

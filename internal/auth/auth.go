@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
-	"log/slog"
 	"net/netip"
 	"strings"
 	"sync"
@@ -59,22 +58,17 @@ type failure struct {
 	until time.Time
 }
 
-// New returns the service. Without a configured secret it logs a random one,
-// which only someone with access to the host's logs can read.
-func New(ctx context.Context, s *store.Store, secret string, cost int, log *slog.Logger) (*Service, error) {
+// New returns the service. Without a secret, the first visitor creates the administrator.
+func New(s *store.Store, secret string, cost int) (*Service, error) {
 	a := &Service{store: s, secret: secret, cost: cost, failures: map[netip.Addr]failure{}}
-	setUp, err := a.IsSetUp(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !setUp && secret == "" {
-		a.secret = rand.Text()
-		log.Warn("MEDIA_DEPOT_SETUP_SECRET is not set. Use this one-time setup secret", "secret", a.secret)
-	}
 	// Checked when the user name is wrong, so timing does not reveal which names exist.
+	var err error
 	a.dummy, err = bcrypt.GenerateFromPassword([]byte(rand.Text()), a.cost)
 	return a, err
 }
+
+// NeedsSecret reports whether creating the administrator takes the setup secret.
+func (a *Service) NeedsSecret() bool { return a.secret != "" }
 
 // IsSetUp reports whether the administrator exists.
 func (a *Service) IsSetUp(ctx context.Context) (bool, error) {
@@ -99,7 +93,7 @@ func (a *Service) SetUp(ctx context.Context, ip netip.Addr, secret, username, pa
 		return "", ErrThrottled
 	}
 	given, want := sha256.Sum256([]byte(strings.TrimSpace(secret))), sha256.Sum256([]byte(a.secret))
-	if subtle.ConstantTimeCompare(given[:], want[:]) != 1 {
+	if a.NeedsSecret() && subtle.ConstantTimeCompare(given[:], want[:]) != 1 {
 		a.recordFailure(ip)
 		return "", ErrWrongSecret
 	}

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"errors"
-	"log/slog"
 	"net/netip"
 	"testing"
 
@@ -22,7 +21,7 @@ func newService(t *testing.T, secret string) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	a, err := New(t.Context(), s, secret, bcrypt.MinCost, slog.New(slog.DiscardHandler))
+	a, err := New(s, secret, bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,13 +53,13 @@ func TestSetup(t *testing.T) {
 	}
 }
 
-func TestGeneratedSecret(t *testing.T) {
-	a := newService(t, "")
-	if len(a.secret) < 20 {
-		t.Fatalf("weak generated secret %q", a.secret)
+func TestSetupWithoutSecret(t *testing.T) {
+	a, ctx := newService(t, ""), t.Context()
+	if _, err := a.SetUp(ctx, here, "", "me", password); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := a.SetUp(t.Context(), here, "", "me", password); !errors.Is(err, ErrWrongSecret) {
-		t.Errorf("an empty secret was accepted: %v", err)
+	if _, err := a.SetUp(ctx, elsewhere, "", "thief", password); !errors.Is(err, ErrAlreadySetUp) {
+		t.Errorf("set up twice: %v", err)
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// MinSecretLength is the shortest accepted first-run setup secret.
+// MinSecretLength is the shortest accepted setup secret.
 const MinSecretLength = 12
 
 // Config holds settings that cannot change while the application runs.
@@ -20,8 +20,10 @@ type Config struct {
 	MediaDir  string
 	// DestinationID must match the contents of the marker file on the media drive.
 	DestinationID string
-	// SetupSecret authorizes creation of the administrator account. May be empty.
+	// SetupSecret, if not empty, is needed to create the administrator account.
 	SetupSecret string
+	// NoLogin lets everyone who can reach the application use it.
+	NoLogin bool
 	// TrustedProxies may set X-Forwarded-For and X-Forwarded-Proto.
 	TrustedProxies []netip.Prefix
 }
@@ -45,6 +47,13 @@ func Load(getenv func(string) string) (Config, error) {
 	var problems []error
 	if c.SetupSecret != "" && len(c.SetupSecret) < MinSecretLength {
 		problems = append(problems, fmt.Errorf("MEDIA_DEPOT_SETUP_SECRET must have at least %d characters", MinSecretLength))
+	}
+	switch auth := get("MEDIA_DEPOT_AUTH", "login"); auth {
+	case "login":
+	case "none":
+		c.NoLogin = true
+	default:
+		problems = append(problems, fmt.Errorf("MEDIA_DEPOT_AUTH must be login or none, not %q", auth))
 	}
 	if len(c.DestinationID) > 200 {
 		problems = append(problems, errors.New("MEDIA_DEPOT_DESTINATION_ID is too long"))

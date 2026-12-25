@@ -35,14 +35,15 @@ cp .env.example .env    # then edit .env; use the same drive name as in step 2
 docker compose up -d --build
 ```
 
-Open `http://your-server:8600`, enter your setup secret and create your account.
+Open `http://your-server:8600`, and create your account. Do this right after starting: until then, anyone on your network could create it.
 
 ## Settings
 
 | Variable | Purpose |
 |---|---|
 | `MEDIA_DEPOT_DESTINATION_ID` | Required for downloads. Must match the text in `.media-depot-destination` on the drive. |
-| `MEDIA_DEPOT_SETUP_SECRET` | At least 12 characters, used once to create the account. If unset, a random one is written to the log. |
+| `MEDIA_DEPOT_AUTH` | Optional. `login` (default) or `none`, which lets everyone on your network use the app without signing in. |
+| `MEDIA_DEPOT_SETUP_SECRET` | Optional. At least 12 characters. If set, creating the account requires it. |
 | `MEDIA_DEPOT_TRUSTED_PROXIES` | Optional. IP addresses or ranges of your HTTPS reverse proxy. |
 | `TZ` | Optional. Time zone for dates in the interface, such as `America/Chicago`. |
 

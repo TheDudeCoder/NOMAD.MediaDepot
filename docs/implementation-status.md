@@ -7,7 +7,7 @@ Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced
 - Three sources behind one interface, with rights checks
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
 - Media drive protection, Jellyfin layout, metadata files
-- Account setup, sessions, throttling, cross-site protection
+- Account setup, optional no-login mode, sessions, throttling, cross-site protection
 - Discover, Downloads and Settings pages for desktop and phone
 - Container, smoke test, CI and release workflows, documentation
 
@@ -40,4 +40,5 @@ The browser test was run by hand and is not part of CI.
 - **LibriVox search** uses the Internet Archive's index of LibriVox's collection, because LibriVox's own search is too limited.
 - **Same item in two sources:** LibriVox recordings appear under LibriVox when both are searched. A file is downloaded once, whichever source it came through.
 - **Interrupted downloads** stay paused after a restart until the user resumes them.
+- **Login** is on by default and can be turned off. New installations let the first visitor create the account; a setup secret is optional.
 - **Posters** are not saved.

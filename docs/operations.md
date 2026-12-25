@@ -25,7 +25,7 @@ Upgrades change the database only when needed, and first save a copy as `backups
 
 ## Forgotten password
 
-Stop the app and back up the config folder. Then delete the account with any SQLite tool, start the app, and run setup again with your setup secret. Your history stays.
+Stop the app and back up the config folder. Then delete the account with any SQLite tool, start the app, and create a new account. Your history stays.
 
 ```bash
 sqlite3 mediadepot.db "DELETE FROM admin; DELETE FROM sessions;"

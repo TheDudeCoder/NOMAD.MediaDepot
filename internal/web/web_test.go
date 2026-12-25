@@ -77,7 +77,9 @@ type site struct {
 	dir     string
 }
 
-func newSite(t *testing.T) *site {
+func newSite(t *testing.T) *site { return newSiteWith(t, secret, false) }
+
+func newSiteWith(t *testing.T, secret string, noLogin bool) *site {
 	t.Helper()
 	t.Parallel()
 	both := []provider.Kind{provider.Video, provider.Audio}
@@ -97,7 +99,7 @@ func newSite(t *testing.T) *site {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accounts, err := auth.New(t.Context(), db, secret, bcrypt.MinCost, log)
+	accounts, err := auth.New(db, secret, bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +107,7 @@ func newSite(t *testing.T) *site {
 	drive.FreeSpace = func(string) (int64, error) { return 1 << 40, nil }
 	providers := []provider.Provider{s.one, s.two}
 	s.web = &Server{
-		Config: config.Config{MediaDir: s.dir, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}, Version: "test", Store: db, Drive: drive, Auth: accounts,
+		Config: config.Config{MediaDir: s.dir, NoLogin: noLogin, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}, Version: "test", Store: db, Drive: drive, Auth: accounts,
 		Discovery: discovery.New(providers), Downloads: download.NewManager(db, drive, providers, log), AllProviders: []provider.Info{s.one.info, s.two.info}, Log: log,
 	}
 	handler, err := s.web.Handler()
@@ -239,6 +241,61 @@ func TestSetupAndLogin(t *testing.T) {
 	cookie := resp.Header.Get("Set-Cookie")
 	if resp.StatusCode != http.StatusSeeOther || !strings.Contains(cookie, "HttpOnly") || !strings.Contains(cookie, "SameSite=Strict") || strings.Contains(cookie, "Secure") {
 		t.Errorf("login: %d, cookie %s", resp.StatusCode, cookie)
+	}
+}
+
+func TestSetupAsksForASecretOnlyIfThereIsOne(t *testing.T) {
+	contains(t, newSiteWith(t, secret, false).get("/setup"), `name="secret"`)
+}
+
+func TestSetupWithoutSecret(t *testing.T) {
+	s := newSiteWith(t, "", false)
+	lacks(t, s.get("/setup"), "ecret")
+	resp, _ := s.do("POST", "/setup", url.Values{"username": {"me"}, "password": {password}, "confirm": {password}})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatal(resp.StatusCode)
+	}
+	contains(t, s.get("/settings"), "Sign out", "Current password")
+}
+
+func TestNoLogin(t *testing.T) {
+	s := newSiteWith(t, "", true)
+	contains(t, s.get("/"), "Discover")
+	page := s.get("/settings")
+	contains(t, page, "Everyone on your network")
+	lacks(t, page, "Sign out", "Current password")
+	for _, path := range []string{"/setup", "/login"} {
+		if resp, _ := s.do("GET", path, nil); resp.Header.Get("Location") != "/" {
+			t.Errorf("%s: %d", path, resp.StatusCode)
+		}
+	}
+	if resp, _ := s.do("POST", "/setup", url.Values{"username": {"me"}, "password": {password}, "confirm": {password}}); resp.StatusCode < 400 {
+		t.Error("an account was created")
+	}
+	if resp, _ := s.do("POST", "/downloads/clear", url.Values{}, "Origin", "http://evil.example"); resp.StatusCode != http.StatusForbidden {
+		t.Error("a cross-site request was accepted")
+	}
+
+	handler, err := s.web.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		host, remote string
+		status       int
+	}{
+		{"192.168.1.5:8600", "192.168.1.9:1", 200}, {"[fd00::1]:8600", "192.168.1.9:1", 200}, {"localhost:8600", "192.168.1.9:1", 200},
+		{"nomad", "192.168.1.9:1", 200}, {"NOMAD.local:8600", "192.168.1.9:1", 200},
+		{"evil.example:8600", "192.168.1.9:1", 403}, {"local.evil.example", "192.168.1.9:1", 403}, {"evil.example.", "192.168.1.9:1", 403}, {"", "192.168.1.9:1", 403},
+		{"media.example", "10.0.0.2:1", 200}, // through the trusted proxy
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host, r.RemoteAddr = tc.host, tc.remote
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Errorf("host %q from %s: %d, want %d", tc.host, tc.remote, w.Code, tc.status)
+		}
 	}
 }
 

@@ -21,7 +21,7 @@ helper() { docker run --rm -v "$name-config:/config" -v "$name-media:/media" bus
 status() { curl -s -o /dev/null -w '%{http_code}' -b "$work/jar" -c "$work/jar" "$@"; }
 start() {
   docker run -d --name "$name" --memory 256m --cpus 1 -p "127.0.0.1:$port:8080" -v "$name-config:/config" -v "$name-media:/media" \
-    -e MEDIA_DEPOT_DESTINATION_ID=smoke -e MEDIA_DEPOT_SETUP_SECRET=smoke-test-secret "$@" "$image" >/dev/null
+    -e MEDIA_DEPOT_DESTINATION_ID=smoke "$@" "$image" >/dev/null
   for _ in $(seq 100); do
     [ "$(status "$base/health/live" || true)" = 200 ] && return
     sleep 0.1
@@ -42,8 +42,7 @@ echo "ok: starts as non-root, and leaves an unrecognized drive alone"
 helper 'echo smoke > /media/.media-depot-destination'
 [ "$(status "$base/health/ready")" = 200 ] || fail "not ready with a marker file"
 [ "$(status "$base/")" = 303 ] || fail "the start page is not protected"
-[ "$(status "$base/setup" -d 'secret=wrong&username=a&password=0123456789&confirm=0123456789')" = 422 ] || fail "accepted a wrong setup secret"
-[ "$(status "$base/setup" -d 'secret=smoke-test-secret&username=admin&password=0123456789&confirm=0123456789')" = 303 ] || fail "setup"
+[ "$(status "$base/setup" -d 'username=admin&password=0123456789&confirm=0123456789')" = 303 ] || fail "setup"
 [ "$(status "$base/downloads")" = 200 ] || fail "downloads page"
 echo "ok: setup and sign-in"
 

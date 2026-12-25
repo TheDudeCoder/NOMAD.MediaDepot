@@ -30,7 +30,6 @@ sudo mkdir -p "$CONFIG"
 ls -d "$MEDIA"                                   # must already exist
 sudo chown 1000:1000 "$CONFIG" "$MEDIA"          # these two folders only, not their contents
 echo "my-media-drive" | sudo tee "$MEDIA/.media-depot-destination"
-openssl rand -hex 16                             # your setup secret; copy it
 ```
 
 exFAT and NTFS drives ignore `chown`. Mount them with `uid=1000,gid=1000` instead.
@@ -50,12 +49,12 @@ In NOMAD, open **Supply Depot** and choose **Add Custom App**.
 | Volume Mounts | `/opt/project-nomad/storage/media-depot` → `/config` |
 | | your media folder → `/media` |
 | Environment Variables | `MEDIA_DEPOT_DESTINATION_ID=my-media-drive` |
-| | `MEDIA_DEPOT_SETUP_SECRET=` followed by your secret |
 | | `TZ=America/Chicago` (optional, your time zone) |
+| | `MEDIA_DEPOT_AUTH=none` (optional, turns the login off) |
 | Memory (MB) | `256` |
 | CPUs | `1` |
 
-Install it, then choose **Open**. Enter the setup secret and create your account. Afterwards you can remove the secret with **Manage → Edit**; it no longer has any use.
+Install it, then choose **Open**. Create your account right away: until then, anyone on your network could create it. With the login turned off, there is no account and the app opens directly.
 
 From another device, open `http://` followed by your NOMAD's address and the host port.
 
@@ -84,4 +83,4 @@ Scan the libraries after downloading something. The folders appear after your fi
 | "… does not match" | The text in the file and `MEDIA_DEPOT_DESTINATION_ID` must be the same. |
 | "… is not writable" | Repeat the `chown` command from step 2. |
 | The app keeps restarting | Open **Logs**. Usually the config folder is not writable by user 1000. |
-| No setup secret | If you did not set one, find "one-time setup secret" in **Logs**. |
+| "While the login is off, open Media Depot by its IP address…" | Use the IP address or a name like `nomad.local`, or turn the login back on. |

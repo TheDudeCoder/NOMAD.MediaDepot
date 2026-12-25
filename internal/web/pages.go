@@ -418,6 +418,7 @@ type settingsData struct {
 	StorageError string
 	Free         int64
 	MediaDir     string
+	NoLogin      bool
 	Jobs         map[store.State]int
 }
 
@@ -434,7 +435,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) showSettings(w http.ResponseWriter, r *http.Request, status int, settings store.Settings, problem, notice string) {
 	data := settingsData{
 		Settings: settings, Providers: s.AllProviders, VideoFormats: provider.VideoExts, AudioFormats: provider.AudioExts,
-		Error: problem, Notice: notice, MediaDir: s.Config.MediaDir,
+		Error: problem, Notice: notice, MediaDir: s.Config.MediaDir, NoLogin: s.Config.NoLogin,
 	}
 	var err error
 	if data.Jobs, err = s.Store.CountJobs(r.Context()); err != nil {
