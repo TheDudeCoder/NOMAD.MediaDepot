@@ -9,4 +9,4 @@ Not submitted. NOMAD's contribution guide asks for an issue before larger change
 - **Resources:** measured at 8 to 15 MB of memory; a 256 MB limit is generous.
 - **Updates:** semantic versions, with a database backup before structural changes.
 
-Before proposing: complete the pending NOMAD tests in [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md) and publish a release.
+Before proposing: complete the pending NOMAD tests in [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md) and publish version 1.0.0.

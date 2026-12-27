@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 27 December 2026. Test versions up to 1.0.0-rc.7 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
@@ -8,6 +8,7 @@ Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
 - Media folder choice in the app, media drive protection, Jellyfin layout, metadata files
 - Account setup, optional no-login mode, sessions, throttling, cross-site protection
+- Library: grouped by source, search that shows only matching files, film and audio labels, saved details, playing, saving a copy, deleting
 - Discover, Downloads, Library and Settings pages for desktop and phone, with Day Ops and Night Ops themes
 - Container, smoke test, CI and release workflows, documentation
 
@@ -20,9 +21,10 @@ Last updated 24 December 2026. Written in Go; an earlier .NET start was replaced
 | Container smoke test | Pass on amd64 and arm64, both on native GitHub runners |
 | Compose file | Pass: starts healthy, second result page, database backup, refuses a missing folder on Linux |
 | Browser test in Chromium against live sources | Pass: setup, search, review, download, phone layout |
+| Browser test in Edge with sample files | Pass: library search, details, deleting, phone layout; a film and audio played and skipped ahead |
 | Container killed during a live download | Resumed at byte 1,785,368; checksums matched |
 
-The browser test was run by hand and is not part of CI.
+The browser tests were run by hand and are not part of CI.
 
 ## Pending
 
@@ -31,7 +33,7 @@ The browser test was run by hand and is not part of CI.
 - Physically unplugging a drive; tests simulate it by removing the marker file
 - Low-powered hardware, such as a Raspberry Pi
 - A live Library of Congress download; its files were tested with fixtures only
-- First release on GHCR
+- The first final release, 1.0.0
 
 ## Decisions
 
@@ -42,4 +44,4 @@ The browser test was run by hand and is not part of CI.
 - **Library** plays saved files without converting them and leaves playlists, resuming and TV apps to Jellyfin. Deleting needs the login.
 - **Login** is on by default and can be turned off. New installations let the first visitor create the account; a setup secret is optional.
 - **Starting as root:** only to take over folders that Docker created for root, so that installing needs no terminal. The program then switches to user 1000 for good.
-- **Posters** are not saved.
+- **Posters** are not saved. Saving them, for the Library and Jellyfin, is an idea for after 1.0.0.

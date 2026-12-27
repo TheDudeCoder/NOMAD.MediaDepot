@@ -2,7 +2,7 @@
 
 You need NOMAD v1.33 or newer (v1.36.1 or newer recommended) and internet access. **Only a test version, 1.0.0-rc.7, is available so far.**
 
-Installing and setting up work on NOMAD v1.35.3; other parts are still being tested. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md). NOMAD's own help is in its **Docs**, under Supply Depot: "Bringing your own app".
+Installing, setup, downloads and updates work on NOMAD v1.35.3; other parts are still being tested. See [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md). NOMAD's own help is in its **Docs**, under Supply Depot: "Bringing your own app".
 
 ## 1. Add the app
 

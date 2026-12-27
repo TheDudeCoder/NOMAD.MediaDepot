@@ -20,7 +20,7 @@ Media Depot is a small self-hosted web app that finds films and audio you may le
 | Project NOMAD | [docs/nomad-installation.md](docs/nomad-installation.md) |
 | Docker Compose | below |
 
-You need Docker on Linux (amd64 or arm64). Until the first release is published, Compose builds the image from this repository.
+You need Docker on Linux (amd64 or arm64). Until version 1.0.0 is published, Compose builds the image from this repository.
 
 ```bash
 # 1. A config folder and a media folder. If they belong to root, Media Depot makes user 1000 their owner.
@@ -58,7 +58,7 @@ Give Jellyfin the same host folder, then add two libraries and scan them:
 - `Movies` as content type **Movies**
 - `Audio` as content type **Music**, or **Books** if you mainly save audiobooks
 
-The **Library** page also plays saved files in your browser and can delete them. It can also save a copy to the device you are using, for example for files your browser cannot play; Media Depot does not convert formats. Use Jellyfin for TVs, phones, playlists and resuming where you stopped.
+The **Library** page also lists, searches and plays saved files in your browser, shows their descriptions and rights, and can delete them. It can also save a copy to the device you are using, for example for files your browser cannot play; Media Depot does not convert formats. Use Jellyfin for TVs, phones, playlists and resuming where you stopped.
 
 Internet access is needed only to search and download; saved files and the download history work offline.
 

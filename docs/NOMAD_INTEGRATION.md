@@ -2,7 +2,7 @@
 
 This page records what was verified. For installation steps, see [nomad-installation.md](nomad-installation.md).
 
-**Status: installs and starts on NOMAD v1.35.3; the other checks below are pending.** Findings come from reading NOMAD's source code. The container was tested with the same options NOMAD sets.
+**Status: installing, setup, downloads and updates work on NOMAD v1.35.3; the checks marked "Pending" below remain.** Findings come from reading NOMAD's source code. The container was tested with the same options NOMAD sets.
 
 ## Versions reviewed
 
@@ -42,8 +42,8 @@ Use v1.36.1 or newer. It blocks more system folders and symbolic-link tricks whe
 | Check | Docker, amd64 | Docker, arm64 | NOMAD v1.35.3 | NOMAD v1.36.1 |
 |---|---|---|---|---|
 | Takes over two folders owned by root, then runs as user 1000 | Passed | Passed | Pending | Pending |
-| Setup, sign-in, health check | Passed | Passed | Pending | Pending |
-| Data survives a new container | Passed | Passed | Pending | Pending |
+| Setup, sign-in, health check | Passed | Passed | Passed | Pending |
+| Data survives a new container | Passed | Passed | Passed | Pending |
 | Leaves an unrecognized drive empty | Passed | Passed | Pending | Pending |
 | Live search and download | Passed | Not run | Passed | Pending |
 | Kill during download, then resume | Passed | Not run | Pending | Pending |
@@ -51,7 +51,7 @@ Use v1.36.1 or newer. It blocks more system folders and symbolic-link tricks whe
 | Logs, stats | n/a | n/a | Pending | Pending |
 | Update to a new version | n/a | n/a | Passed | Pending |
 | Delete and reinstall | n/a | n/a | Pending | Pending |
-| Jellyfin shows the files | Not run | Not run | Pending | Pending |
+| Jellyfin shows the files | Audio passed, films not run | Not run | Pending | Pending |
 
 ## Finishing the test on a NOMAD system
 
