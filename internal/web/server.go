@@ -82,6 +82,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("POST /downloads/{id}/{action}", s.changeJob)
 	private.HandleFunc("GET /library", s.library)
 	private.HandleFunc("GET /library/file", s.savedFile)
+	private.HandleFunc("GET /library/zip", s.savedZip)
 	private.HandleFunc("GET /settings", s.settings)
 	private.HandleFunc("POST /settings", s.saveSettings)
 	private.HandleFunc("POST /settings/folder", s.chooseFolder)
@@ -280,6 +281,9 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler { // breaks off an answer that has started
+					panic(v)
+				}
 				s.fail(w, r, fmt.Errorf("panic: %v", v))
 			}
 		}()

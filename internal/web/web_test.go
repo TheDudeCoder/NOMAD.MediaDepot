@@ -1,10 +1,13 @@
 package web
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -189,7 +192,7 @@ func TestEverythingNeedsLogin(t *testing.T) {
 	s := newSite(t)
 	paths := []struct{ method, path string }{
 		{"GET", "/"}, {"GET", "/search?q=x"}, {"GET", "/search/one?q=x"}, {"POST", "/review"}, {"GET", "/downloads"}, {"GET", "/downloads/list"}, {"POST", "/downloads"},
-		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/library"}, {"GET", "/library/file?path=x"}, {"POST", "/library/remove"}, {"GET", "/settings"}, {"POST", "/settings"}, {"POST", "/settings/folder"},
+		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/library"}, {"GET", "/library/file?path=x"}, {"GET", "/library/zip?path=x"}, {"POST", "/library/remove"}, {"GET", "/settings"}, {"POST", "/settings"}, {"POST", "/settings/folder"},
 		{"POST", "/settings/password"}, {"POST", "/logout"}, {"GET", "/unknown"},
 	}
 	for _, want := range []string{"/setup", "/login"} {
@@ -638,7 +641,7 @@ func TestLibrary(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	page := s.get("/library")
-	contains(t, page, "&lt;b&gt;Tales", "2 files", "Delete all 2 files", "path=Audio%2fTales%20%5bx%5d%2f01%20-%20A%20%26%20B%20%231.mp3")
+	contains(t, page, "&lt;b&gt;Tales", "2 files", "Delete all 2 files", "/library/zip?path=Audio%2fTales%20%5bx%5d\"", "path=Audio%2fTales%20%5bx%5d%2f01%20-%20A%20%26%20B%20%231.mp3")
 	contains(t, page, "<h2>One</h2>", "Save a copy to this device", `aria-label="Delete 02 - Next"`)
 	contains(t, page, "Scary &lt;i&gt;stories", "<dd>1951</dd>", "<dd>Ben</dd>", "<dd>Radio, Drama</dd>", "Audio</span>")
 	lacks(t, page, "<h2>Two</h2>", "Other sources", "Film</span>", "Director")
@@ -657,6 +660,19 @@ func TestLibrary(t *testing.T) {
 	contains(t, resp.Header.Get("Content-Security-Policy"), "media-src 'self'")
 	if resp, _ := s.do("GET", target+"&download=1", nil); !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
 		t.Error(resp.Header)
+	}
+	resp, body = s.do("GET", "/library/zip?path="+url.QueryEscape("Audio/Tales [x]"), nil)
+	z, err := zip.NewReader(strings.NewReader(body), int64(len(body)))
+	if err != nil || len(z.File) != 2 || z.File[0].Name != "01 - A & B #1.mp3" || resp.Header.Get("Content-Disposition") != "attachment; filename=Tales.zip" {
+		t.Fatal(err, resp.Header)
+	}
+	if content, err := fs.ReadFile(z, "02 - Next.mp3"); err != nil || string(content) != "abc" {
+		t.Error(string(content), err)
+	}
+	for _, bad := range []string{"", media.MarkerFile, "Audio", "Audio/Nope", first, "../x"} {
+		if resp, _ := s.do("GET", "/library/zip?path="+url.QueryEscape(bad), nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("zip of %q: %d", bad, resp.StatusCode)
+		}
 	}
 	for _, bad := range []string{"", media.MarkerFile, "Audio/Tales [x]/source.json", "../x"} {
 		if resp, _ := s.do("GET", "/library/file?path="+url.QueryEscape(bad), nil); resp.StatusCode != http.StatusNotFound {
@@ -702,8 +718,26 @@ func TestLibrarySearch(t *testing.T) {
 	}
 	filtered := page(found.Files, "death")
 	contains(t, filtered, "2 files match", "2 of 3 files", "<details open>", "Flowers of Death", "Show all")
-	lacks(t, filtered, "Follower", "Delete all") // it would delete files that are not shown
+	lacks(t, filtered, "Follower", "Delete all", "Save all") // they would include files that are not shown
 	contains(t, page(title().Files, ""), "<details>", "Delete all 3 files")
+}
+
+func TestBrokenZipIsNotFinished(t *testing.T) {
+	s := newSite(t)
+	h := s.web.recoverPanics(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "start")
+		panic(http.ErrAbortHandler)
+	}))
+	server := httptest.NewServer(h)
+	defer server.Close()
+	resp, err := http.Get(server.URL)
+	if err == nil {
+		_, err = io.ReadAll(resp.Body)
+		resp.Body.Close()
+	}
+	if err == nil {
+		t.Error("a broken download looks complete")
+	}
 }
 
 func TestLibraryFilterAndSort(t *testing.T) {

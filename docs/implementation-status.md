@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 27 December 2026. Test versions up to 1.0.0-rc.8 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 27 December 2026. Test versions up to 1.0.0-rc.9 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
@@ -8,7 +8,7 @@ Last updated 27 December 2026. Test versions up to 1.0.0-rc.8 are published; 1.0
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
 - Media folder choice in the app, media drive protection, Jellyfin layout, metadata files
 - Account setup, optional no-login mode, sessions, throttling, cross-site protection
-- Library: search that shows only matching files, a filter for films or audio, sorting by source, date added, name, genre, creator or year, film and audio labels, saved details, playing, saving a copy, deleting
+- Library: search that shows only matching files, a filter for films or audio, sorting by source, date added, name, genre, creator or year, film and audio labels, saved details, playing, saving a copy (collections as one ZIP file), deleting
 - Discover, Downloads, Library and Settings pages for desktop and phone, with Day Ops and Night Ops themes
 - Container, smoke test, CI and release workflows, documentation
 

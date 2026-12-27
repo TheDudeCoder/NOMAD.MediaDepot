@@ -58,7 +58,7 @@ Give Jellyfin the same host folder, then add two libraries and scan them:
 - `Movies` as content type **Movies**
 - `Audio` as content type **Music**, or **Books** if you mainly save audiobooks
 
-The **Library** page also lists, searches, filters, sorts and plays saved files in your browser, shows their descriptions and rights, and can delete them. It can also save a copy to the device you are using, for example for files your browser cannot play; Media Depot does not convert formats. Use Jellyfin for TVs, phones, playlists and resuming where you stopped.
+The **Library** page also lists, searches, filters, sorts and plays saved files in your browser, shows their descriptions and rights, and can delete them. It can also save a copy to the device you are using, with collections as one ZIP file, for example for files your browser cannot play; Media Depot does not convert formats. Use Jellyfin for TVs, phones, playlists and resuming where you stopped.
 
 Internet access is needed only to search and download; saved files and the download history work offline.
 

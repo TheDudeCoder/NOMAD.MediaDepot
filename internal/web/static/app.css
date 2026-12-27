@@ -100,6 +100,9 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .track .link { color: var(--link); text-decoration: underline; }
 summary.track .icon { border: 1px solid var(--line); }
 details[open] > summary.track > .icon svg { transform: rotate(90deg); }
+.group { position: relative; }
+.group summary.track { padding-right: 6.1rem; }
+.tools { position: absolute; top: .55rem; right: 0; display: flex; gap: .3rem; }
 .inside { margin-left: 3.45rem; padding-bottom: .8rem; }
 .about { max-width: 48rem; padding: .3rem 0 .6rem; }
 .about dl { margin-top: .5rem; gap: .1rem 1rem; }

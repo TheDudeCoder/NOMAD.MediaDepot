@@ -144,6 +144,20 @@ func (t Title) has(rel string) bool {
 	return slices.ContainsFunc(t.Files, func(f SavedFile) bool { return f.Path == rel })
 }
 
+// Saved returns one title by its folder.
+func (d *Drive) Saved(dir string) (Title, error) {
+	root, err := d.open()
+	if err != nil {
+		return Title{}, err
+	}
+	defer root.Close()
+	t, _, err := readTitle(root, dir)
+	if err == nil && len(t.Files) == 0 {
+		err = ErrNotSaved
+	}
+	return t, err
+}
+
 // OpenSaved opens a file from the library for playing.
 func (d *Drive) OpenSaved(rel string) (*os.File, time.Time, error) {
 	root, err := d.open()

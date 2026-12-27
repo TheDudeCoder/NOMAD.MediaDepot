@@ -1,8 +1,10 @@
 package web
 
 import (
+	"archive/zip"
 	"cmp"
 	"errors"
+	"io"
 	"math"
 	"mime"
 	"net/http"
@@ -197,11 +199,7 @@ func (s *Server) savedFile(w http.ResponseWriter, r *http.Request) {
 	rel := r.URL.Query().Get("path")
 	f, changed, err := s.Drive.OpenSaved(rel)
 	if err != nil {
-		status := http.StatusServiceUnavailable
-		if errors.Is(err, media.ErrNotSaved) {
-			status = http.StatusNotFound
-		}
-		http.Error(w, s.userMessage(err), status)
+		s.refuseSaved(w, err)
 		return
 	}
 	defer f.Close()
@@ -216,6 +214,63 @@ func (s *Server) savedFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(rel)}))
 	}
 	http.ServeContent(w, r, "", changed, f)
+}
+
+func (s *Server) refuseSaved(w http.ResponseWriter, err error) {
+	status := http.StatusServiceUnavailable
+	if errors.Is(err, media.ErrNotSaved) {
+		status = http.StatusNotFound
+	}
+	http.Error(w, s.userMessage(err), status)
+}
+
+// savedZip sends all files of a title as one ZIP file, made while sending.
+func (s *Server) savedZip(w http.ResponseWriter, r *http.Request) {
+	t, err := s.Drive.Saved(r.URL.Query().Get("path"))
+	if err != nil {
+		s.refuseSaved(w, err)
+		return
+	}
+	// The server's usual time limit would cut off a large title.
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		s.fail(w, r, err)
+		return
+	}
+	name := path.Base(t.Path)
+	if i := strings.LastIndex(name, " ["); i > 0 {
+		name = name[:i]
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + ".zip"}))
+	if r.Method == http.MethodHead {
+		return
+	}
+	z := zip.NewWriter(w)
+	for _, f := range t.Files {
+		if err = s.addToZip(z, f.Path); err != nil {
+			break
+		}
+	}
+	if err = cmp.Or(err, z.Close()); err != nil {
+		s.Log.Warn("Could not send a title as a ZIP file", "path", t.Path, "error", err)
+		panic(http.ErrAbortHandler) // so that the browser reports a failed download, not a finished one
+	}
+}
+
+func (s *Server) addToZip(z *zip.Writer, rel string) error {
+	f, changed, err := s.Drive.OpenSaved(rel)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	// Media is compressed already, so it is only stored.
+	entry, err := z.CreateHeader(&zip.FileHeader{Name: path.Base(rel), Method: zip.Store, Modified: changed})
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(entry, f)
+	return err
 }
 
 // removeSaved is available only with a login, since it cannot be undone.
