@@ -56,7 +56,7 @@ func parseCriteria(q url.Values) (provider.Criteria, string) {
 		return n
 	}
 	c := provider.Criteria{
-		Keywords: strings.TrimSpace(q.Get("q")), Genre: strings.TrimSpace(q.Get("genre")),
+		Keywords: strings.TrimSpace(q.Get("q")), Genre: strings.TrimSpace(q.Get("genre")), Title: strings.TrimSpace(q.Get("title")),
 		YearFrom: int(number("from", 1000, 9999)), YearTo: int(number("to", 1000, 9999)),
 		MinRating: number("rating", 0, 5), MinReviews: int(number("reviews", 0, 1_000_000)),
 		IncludeUnrated: q.Has("unrated"), DownloadableOnly: q.Has("downloadable"),
@@ -70,10 +70,10 @@ func parseCriteria(q url.Values) (provider.Criteria, string) {
 		c.Sort = provider.ByRelevance
 	}
 	switch {
-	case len(c.Keywords) > maxText || len(c.Genre) > maxText:
+	case len(c.Keywords) > maxText || len(c.Genre) > maxText || len(c.Title) > maxText:
 		problem = "The search text is too long."
-	case len(provider.Terms(c.Keywords+" "+c.Genre)) == 0:
-		problem = "Enter some keywords or a genre."
+	case len(provider.Terms(c.Keywords+" "+c.Title+" "+c.Genre)) == 0:
+		problem = "Enter some keywords, a title or a genre."
 	case c.YearTo != 0 && c.YearFrom > c.YearTo:
 		problem = "The first year must not be after the last year."
 	}

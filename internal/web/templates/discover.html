@@ -15,6 +15,7 @@
   <label class="check"><input type="checkbox" name="hidesaved"> Hide titles I already have files from</label>
   <details><summary>More filters</summary>
     <div class="row">
+      <label>Title contains <input name="title" maxlength="200"></label>
       <label>Genre or subject <input name="genre" maxlength="200"></label>
       <label>From year <input type="number" name="from" min="1000" max="9999"></label>
       <label>To year <input type="number" name="to" min="1000" max="9999"></label>
@@ -23,6 +24,7 @@
       <label>Sort by <select name="sort"><option value="relevance">Relevance</option><option value="rating">Rating</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="popularity">Downloads at the source</option></select></label>
     </div>
     <label class="check"><input type="checkbox" name="unrated"> Include unrated titles, which cannot be checked against the rating and review filters</label>
+    <p class="meta">A title search can be used without keywords. Unless you choose another order, exact titles come first, then the most downloaded, where the source allows it.</p>
     <ul class="meta">{{range .Providers}}<li><strong>{{.Name}}:</strong> {{if .HasRatings}}{{.RatingNote}}{{else}}No ratings or reviews.{{end}} Year: {{.YearNote}}</li>{{end}}</ul>
   </details>
 </form>

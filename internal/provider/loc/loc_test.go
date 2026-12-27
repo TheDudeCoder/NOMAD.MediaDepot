@@ -92,6 +92,17 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+func TestTitleHas(t *testing.T) {
+	for words, want := range map[string]bool{"": true, "impact": true, "IMPACT 1949": true, "impact 1950": false} {
+		if titleHas("Impact (1949)", words) != want {
+			t.Errorf("%q: want %v", words, want)
+		}
+	}
+	if q := buildQuery(provider.Criteria{Title: "impact"}); q.Get("q") != "impact" {
+		t.Errorf("query: %v", q)
+	}
+}
+
 func TestDetails(t *testing.T) {
 	load := func(body string) (provider.Item, error) {
 		return New(&providertest.Transport{Answers: map[string]string{"https://www.loc.gov/item/2021604034/": body}}).Details(t.Context(), "2021604034")

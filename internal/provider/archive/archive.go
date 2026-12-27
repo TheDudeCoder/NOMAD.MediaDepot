@@ -3,6 +3,7 @@
 package archive
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -31,7 +32,8 @@ const (
 )
 
 var (
-	validID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`)
+	validID  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`)
+	yearWord = regexp.MustCompile(`^(18|19|20)[0-9]{2}$`)
 
 	restrictedCollections = []string{"stream_only", "inlibrary", "printdisabled", "loggedin", "nodownload"}
 	musicCollections      = []string{
@@ -108,7 +110,27 @@ func (p *Provider) SearchWith(ctx context.Context, c provider.Criteria, clause s
 			page.Items = append(page.Items, item)
 		}
 	}
+	if c.Title != "" && c.Sort == provider.ByRelevance {
+		slices.SortStableFunc(page.Items, func(a, b provider.Item) int {
+			return cmp.Compare(titleDistance(a, c.Title), titleDistance(b, c.Title))
+		})
+	}
 	return page, nil
+}
+
+// titleDistance is 0 for exactly the wanted title, 1 if the wanted text adds the
+// item's year, as in "Impact (1949)", and otherwise 2.
+func titleDistance(item provider.Item, wanted string) int {
+	same := func(title string) bool {
+		return slices.EqualFunc(provider.Terms(title), provider.Terms(wanted), strings.EqualFold)
+	}
+	switch {
+	case same(item.Title):
+		return 0
+	case same(item.Title + " " + strconv.Itoa(item.Year)):
+		return 1
+	}
+	return 2
 }
 
 func buildQuery(c provider.Criteria, clause string) url.Values {
@@ -127,6 +149,15 @@ func buildQuery(c provider.Criteria, clause string) url.Values {
 		}
 	}
 	add("", c.Keywords)
+	words := provider.Terms(c.Title)
+	for _, w := range words {
+		clause := `title:("` + w + `")`
+		if len(words) > 1 && yearWord.MatchString(w) {
+			// Uploaders put the year in the title or only in its own field.
+			clause = "(" + clause + " OR year:" + w + ")"
+		}
+		clauses = append(clauses, clause)
+	}
 	add("subject:", c.Genre)
 	if c.YearFrom != 0 || c.YearTo != 0 {
 		to := c.YearTo
@@ -158,7 +189,12 @@ func buildQuery(c provider.Criteria, clause string) url.Values {
 		"q": {strings.Join(clauses, " AND ")}, "fl[]": searchFields, "output": {"json"},
 		"rows": {strconv.Itoa(c.PageSize)}, "page": {strconv.Itoa(c.PageNumber)},
 	}
-	switch c.Sort {
+	order := c.Sort
+	if order == provider.ByRelevance && c.Title != "" {
+		// The Archive's relevance puts well-known films behind obscure uploads with the same word.
+		order = provider.ByPopularity
+	}
+	switch order {
 	case provider.ByRating:
 		q["sort[]"] = []string{"avg_rating desc", "num_reviews desc", "identifier asc"}
 	case provider.ByNewest:

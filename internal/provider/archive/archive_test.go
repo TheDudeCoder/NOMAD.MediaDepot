@@ -30,6 +30,13 @@ func TestBuildQuery(t *testing.T) {
 	if got := q.Get("q"); !strings.Contains(got, "(avg_rating:[4 TO *] OR (*:* AND NOT avg_rating:[* TO *]))") || !strings.Contains(got, "year:[1950 TO 9999]") {
 		t.Errorf("unrated or open year range: %s", got)
 	}
+	q = buildQuery(provider.Criteria{Title: `Impact" OR (1949)`, Sort: provider.ByRelevance}, "")
+	if got := q.Get("q"); !strings.HasPrefix(got, `mediatype:(movies OR audio) AND title:("Impact") AND title:("OR") AND (title:("1949") OR year:1949) AND NOT`) || q["sort[]"][0] != "downloads desc" {
+		t.Errorf("title search: %s, %v", got, q["sort[]"])
+	}
+	if q = buildQuery(provider.Criteria{Title: "x", Sort: provider.ByNewest}, ""); q["sort[]"][0] != "year desc" {
+		t.Errorf("a chosen order was ignored: %v", q["sort[]"])
+	}
 }
 
 func search(t *testing.T, docs string, found string, c provider.Criteria) (provider.Page, error) {
@@ -38,6 +45,35 @@ func search(t *testing.T, docs string, found string, c provider.Criteria) (provi
 		"https://archive.org/advancedsearch.php": `{"response":{"numFound":` + found + `,"docs":[` + docs + `]}}`,
 	}})
 	return p.Search(t.Context(), c)
+}
+
+func TestExactTitlesComeFirst(t *testing.T) {
+	docs := `{"identifier":"donlevy","mediatype":"movies","title":"Impact 1949 Starring Brian Donlevy"},{"identifier":"plain","mediatype":"movies","title":"Impact","year":1949},` +
+		`{"identifier":"other","mediatype":"movies","title":"Impact","year":1960},{"identifier":"exact","mediatype":"movies","title":"Impact (1949)","year":1949}`
+	for _, tc := range []struct {
+		title string
+		sort  provider.Sort
+		want  string
+	}{
+		{"impact (1949)", provider.ByRelevance, "exact plain donlevy other"},
+		{"impact", provider.ByRelevance, "plain other donlevy exact"},
+		{"impact (1949)", provider.ByOldest, "donlevy plain other exact"},
+	} {
+		page, err := search(t, docs, "4", provider.Criteria{Title: tc.title, Sort: tc.sort, PageSize: 10, PageNumber: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, item := range page.Items {
+			ids = append(ids, item.ID)
+		}
+		if got := strings.Join(ids, " "); got != tc.want {
+			t.Errorf("%s by %s: %s, want %s", tc.title, tc.sort, got, tc.want)
+		}
+	}
+	if got := buildQuery(provider.Criteria{Title: "1984"}, "").Get("q"); strings.Contains(got, "year:") {
+		t.Errorf("a title that is only a number searches the year: %s", got)
+	}
 }
 
 func TestSearchMapsRights(t *testing.T) {

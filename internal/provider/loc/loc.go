@@ -123,17 +123,23 @@ func (p *Provider) searchFormat(ctx context.Context, format string, c provider.C
 	}
 	page := provider.Page{Examined: len(*result.Results), Total: result.Pagination.Of, HasMore: result.Pagination.Next.First() != ""}
 	for _, r := range *result.Results {
-		if item, ok := r.item(); ok && (!c.DownloadableOnly || item.Rights.Eligible) {
+		if item, ok := r.item(); ok && (!c.DownloadableOnly || item.Rights.Eligible) && titleHas(item.Title+" "+strconv.Itoa(item.Year), c.Title) {
 			page.Items = append(page.Items, item)
 		}
 	}
 	return page, nil
 }
 
+// titleHas reports whether a title, given with its year, contains all the words. The Library cannot search titles only.
+func titleHas(title, words string) bool {
+	title = strings.ToLower(title)
+	return !slices.ContainsFunc(provider.Terms(words), func(w string) bool { return !strings.Contains(title, strings.ToLower(w)) })
+}
+
 func buildQuery(c provider.Criteria) url.Values {
 	q := url.Values{
 		"fo": {"json"}, "at": {"results,pagination"},
-		"q": {strings.Join(provider.Terms(c.Keywords+" "+c.Genre), " ")},
+		"q": {strings.Join(provider.Terms(c.Keywords+" "+c.Title+" "+c.Genre), " ")},
 		"c": {strconv.Itoa(c.PageSize)}, "sp": {strconv.Itoa(c.PageNumber)},
 	}
 	if c.YearFrom != 0 || c.YearTo != 0 {

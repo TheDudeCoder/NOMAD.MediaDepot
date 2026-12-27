@@ -402,6 +402,11 @@ func TestSearch(t *testing.T) {
 		contains(t, s.get("/search?provider=one&"+bad), `role="alert"`)
 	}
 	contains(t, s.get("/search/nope?q=x"), "not available")
+
+	contains(t, s.get("/search/one?provider=one&title=+Impact+"), `value="one|good"`, "provider=one&amp;title=")
+	if s.one.last.Title != "Impact" || s.one.last.Keywords != "" {
+		t.Errorf("title search: %+v", s.one.last)
+	}
 }
 
 func TestRatingFilterIsHonest(t *testing.T) {

@@ -75,9 +75,11 @@ const (
 
 // Criteria is a search request. It is comparable so it can be a cache key.
 type Criteria struct {
-	Keywords         string
-	Kind             Kind
-	Genre            string
+	Keywords string
+	Kind     Kind
+	Genre    string
+	// Title holds words that the title must contain.
+	Title            string
 	YearFrom, YearTo int
 	MinRating        float64
 	MinReviews       int
