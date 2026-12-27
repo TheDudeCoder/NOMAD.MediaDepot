@@ -12,6 +12,7 @@
     {{range .Providers}}<label title="{{.About}}"><input type="checkbox" name="provider" value="{{.ID}}" checked> {{.Name}}</label>{{end}}
   </fieldset>
   <label class="check"><input type="checkbox" name="downloadable" checked> Only show titles that can be downloaded</label>
+  <label class="check"><input type="checkbox" name="hidesaved"> Hide titles I already have files from</label>
   <details><summary>More filters</summary>
     <div class="row">
       <label>Genre or subject <input name="genre" maxlength="200"></label>

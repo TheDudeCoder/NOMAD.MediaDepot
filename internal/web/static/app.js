@@ -61,7 +61,8 @@
 
   picks.addEventListener("change", showPicked);
   review.addEventListener("change", showTotal);
-  $("pick-all").addEventListener("click", () => { boxes().forEach((b) => { b.checked = true; }); showPicked(); });
+  // Titles in the library are left out, but can still be picked one by one.
+  $("pick-all").addEventListener("click", () => { boxes().forEach((b) => { if (!b.closest(".have")) { b.checked = true; } }); showPicked(); });
   $("pick-none").addEventListener("click", () => { boxes().forEach((b) => { b.checked = false; }); showPicked(); });
   $("close-review").addEventListener("click", () => review.close());
 

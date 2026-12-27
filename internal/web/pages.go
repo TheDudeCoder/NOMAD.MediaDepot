@@ -13,6 +13,8 @@ import (
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider/archive"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider/librivox"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
 )
 
@@ -105,15 +107,33 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	s.partial(w, r, "search-sections", sections)
 }
 
+// card is a search result. Saved counts its files in the library, where it is called SavedName.
+type card struct {
+	provider.Item
+	Saved     int
+	SavedName string
+}
+
 type searchResult struct {
 	Provider provider.Info
 	Page     provider.Page
+	Cards    []card
 	First    bool
 	Hidden   int
-	Note     string
-	Error    string
-	RetryURL string
-	MoreURL  string
+	// HiddenSaved counts the titles left out because they are in the library.
+	HiddenSaved int
+	Note        string
+	Error       string
+	RetryURL    string
+	MoreURL     string
+}
+
+// itemKey identifies an item. LibriVox items are Internet Archive items with the same ID.
+func itemKey(providerID, itemID string) discovery.Ref {
+	if providerID == librivox.ID {
+		providerID = archive.ID
+	}
+	return discovery.Ref{ProviderID: providerID, ItemID: itemID}
 }
 
 func (s *Server) searchProvider(w http.ResponseWriter, r *http.Request) {
@@ -155,16 +175,28 @@ func (s *Server) searchProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	// The same recording can be offered by a more specialized source that is searched too.
-	items := page.Items
-	page.Items = nil
-	for _, item := range items {
+	saved, err := s.Drive.Library()
+	if err != nil {
+		saved = nil // searching works without the media drive, and the page shows the problem
+	}
+	inLibrary := map[discovery.Ref]card{}
+	for _, t := range saved {
+		key := itemKey(t.Provider, t.ItemID)
+		inLibrary[key] = card{Saved: inLibrary[key].Saved + len(t.Files), SavedName: t.Name}
+	}
+	for _, item := range page.Items {
+		// The same recording can be offered by a more specialized source that is searched too.
 		duplicate := slices.Contains(q["provider"], item.BetterProvider) &&
 			slices.ContainsFunc(enabled, func(p provider.Info) bool { return p.ID == item.BetterProvider })
-		if duplicate {
+		c := inLibrary[itemKey(item.ProviderID, item.ID)]
+		c.Item = item
+		switch {
+		case duplicate:
 			result.Hidden++
-		} else {
-			page.Items = append(page.Items, item)
+		case c.Saved > 0 && q.Has("hidesaved"):
+			result.HiddenSaved++
+		default:
+			result.Cards = append(result.Cards, c)
 		}
 	}
 	result.Page = page
@@ -179,6 +211,7 @@ type reviewFile struct {
 	provider.File
 	Value   string
 	Checked bool
+	Saved   bool
 }
 
 type reviewItem struct {
@@ -219,6 +252,10 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 	} else if data.Free, err = s.Drive.Free(); err != nil {
 		data.Problem = s.userMessage(err)
 	}
+	saved, err := s.Drive.SavedURLs()
+	if err != nil {
+		data.Problem = s.userMessage(err)
+	}
 	for _, result := range s.Discovery.Details(r.Context(), refs) {
 		item := reviewItem{Item: result.Item}
 		switch {
@@ -230,8 +267,17 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 			item.Error = "This title has no files in a supported format."
 		default:
 			recommended := discovery.Recommend(result.Item, settings)
+			savedGroups := map[string]bool{} // recordings that are saved in any format
 			for _, f := range result.Item.Files {
-				item.Files = append(item.Files, reviewFile{f, result.Ref.ProviderID + "|" + result.Ref.ItemID + "|" + f.ID, recommended[f.ID]})
+				if saved[f.URL] {
+					savedGroups[f.Group] = true
+				}
+			}
+			for _, f := range result.Item.Files {
+				item.Files = append(item.Files, reviewFile{
+					File: f, Value: result.Ref.ProviderID + "|" + result.Ref.ItemID + "|" + f.ID,
+					Checked: recommended[f.ID] && !savedGroups[f.Group], Saved: saved[f.URL],
+				})
 			}
 		}
 		data.Items = append(data.Items, item)

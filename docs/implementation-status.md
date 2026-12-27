@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 27 December 2026. Test versions up to 1.0.0-rc.9 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 27 December 2026. Test versions up to 1.0.0-rc.10 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
@@ -40,6 +40,7 @@ The browser tests were run by hand and are not part of CI.
 - **Library of Congress:** downloads need a federal agency as the only publisher, or an approved license.
 - **LibriVox search** uses the Internet Archive's index of LibriVox's collection, because LibriVox's own search is too limited.
 - **Same item in two sources:** LibriVox recordings appear under LibriVox when both are searched. A file is downloaded once, whichever source it came through.
+- **Titles already in the library** are marked in search results and can be hidden. Saved files cannot be chosen again; there is no "Replace", because finished media is never overwritten. To replace a damaged file, delete it in the Library first.
 - **Interrupted downloads** stay paused after a restart until the user resumes them.
 - **Library** plays saved files without converting them and leaves playlists, resuming and TV apps to Jellyfin. Deleting needs the login.
 - **Genre** in the Library comes from a fixed list of common genres, matched against the subjects the source supplied. A title is listed once, under the most telling match; without a match it is under "Genre not known".

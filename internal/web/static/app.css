@@ -72,10 +72,12 @@ button.danger { color: var(--no-text); border-color: var(--no-text); }
 .ok { background: var(--ok); color: var(--ok-text); }
 .warn { background: var(--warn); color: var(--warn-text); }
 .no { background: var(--no); color: var(--no-text); }
+.kept { color: #fff; background: var(--accent); }
 .source { margin: 1.5rem 0; }
 .cards, .jobs, .files { list-style: none; padding: 0; margin: .5rem 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr)); gap: .8rem; }
 .card { display: flex; gap: .8rem; padding: .8rem; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; }
+.card.have { background: color-mix(in srgb, var(--ok) 45%, var(--panel)); }
 .card:has(input:checked) { border-color: var(--mark); box-shadow: 0 0 0 2px var(--mark); }
 .card .info { min-width: 0; flex: 1; }
 .card label { align-items: start; font-weight: 600; }
@@ -88,7 +90,7 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .review-item { border-top: 1px solid var(--line); padding: .8rem 0; }
 .files { max-height: 18rem; overflow: auto; }
-.files span { flex: 1; overflow-wrap: anywhere; }
+.files label > span { flex: 1; overflow-wrap: anywhere; }
 .saved { padding: .3rem 1rem; }
 .saved > * + * { border-top: 1px solid var(--line); }
 .track { display: flex; gap: .3rem; align-items: center; padding: .4rem 0; }

@@ -785,3 +785,52 @@ func TestLibraryWithoutLogin(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestSavedTitlesAreMarked(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	good := &s.one.items[0]
+	good.Files = []provider.File{
+		{ID: "a.mp4", Canonical: "one:a.mp4", Group: "a", Title: "a", Ext: ".mp4", Size: 9, URL: "https://x.example/a.mp4"},
+		{ID: "a.webm", Canonical: "one:a.webm", Group: "a", Title: "a", Ext: ".webm", Size: 9, URL: "https://x.example/a.webm"},
+	}
+	const search = "/search/one?provider=one&q=noir"
+	lacks(t, s.get(search), "In your library")
+
+	folder := filepath.Join(s.dir, "Movies", "Good (1950) [good]")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info := `{"generator":"Media Depot","provider":"one","itemId":"good","title":"Good","files":[{"fileId":"a.webm","savedAs":"Good (1950).webm","downloadUrl":"https://x.example/a.webm"}]}`
+	for name, text := range map[string]string{"source.json": info, "Good (1950).webm": "x"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	body := s.get(search)
+	contains(t, body, `class="card have"`, `href="/library?q=Good%20%281950%29"`, `value="one|good"`)
+	if n := strings.Count(body, "In your library"); n != 1 {
+		t.Errorf("%d titles are marked, want 1", n)
+	}
+	body = s.get(search + "&hidesaved=on")
+	contains(t, body, "1 hidden because you already have files from it", `value="one|twin"`, "hidesaved=on&amp;page=2")
+	lacks(t, body, `value="one|good"`)
+
+	// The saved file cannot be chosen. Another format can, but is not suggested.
+	_, body = s.do("POST", "/review", url.Values{"pick": {"one|good"}})
+	contains(t, body, `value="one|good|a.webm" data-size="9" disabled>`, `value="one|good|a.mp4" data-size="9">`)
+	if n := strings.Count(body, "Already saved"); n != 1 {
+		t.Errorf("%d files are marked, want 1", n)
+	}
+	resp, _ := s.do("POST", "/downloads", url.Values{"confirm": {"on"}, "file": {"one|good|a.webm"}})
+	if got := resp.Header.Get("Location"); got != "/downloads?added=0&skipped=1" {
+		t.Errorf("queued a saved file: %q", got)
+	}
+}
+
+func TestLibriVoxItemsAreArchiveItems(t *testing.T) {
+	if itemKey("librivox", "x") != itemKey("internet-archive", "x") || itemKey("library-of-congress", "x") == itemKey("internet-archive", "x") {
+		t.Error("items are not matched across the right sources")
+	}
+}

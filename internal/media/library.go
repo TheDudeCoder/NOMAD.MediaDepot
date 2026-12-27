@@ -23,6 +23,7 @@ type Title struct {
 	Path        string // relative to the media folder, with slashes
 	Kind        provider.Kind
 	Provider    string // the source's ID
+	ItemID      string // the source's ID for the item
 	Name        string
 	Creator     string
 	Director    string
@@ -42,6 +43,7 @@ type SavedFile struct {
 	Path string
 	Name string
 	Size int64
+	URL  string // where it was downloaded from
 }
 
 // Size returns the bytes of all files.
@@ -87,6 +89,21 @@ func (d *Drive) Library() ([]Title, error) {
 	return titles, nil
 }
 
+// SavedURLs returns the download addresses of all files in the library. They
+// identify a file whichever source it came through, also without a checksum.
+func (d *Drive) SavedURLs() (map[string]bool, error) {
+	titles, err := d.Library()
+	urls := map[string]bool{}
+	for _, t := range titles {
+		for _, f := range t.Files {
+			if f.URL != "" {
+				urls[f.URL] = true
+			}
+		}
+	}
+	return urls, err
+}
+
 // readTitle reads a folder's source.json and finds the listed files that still exist.
 func readTitle(root *os.Root, dir string) (Title, source, error) {
 	top, folder, _ := strings.Cut(dir, "/")
@@ -113,7 +130,7 @@ func readTitle(root *os.Root, dir string) (Title, source, error) {
 		return Title{}, source{}, errors.Join(err, ErrNotSaved)
 	}
 	t := Title{
-		Path: dir, Kind: provider.Audio, Provider: s.Provider, Name: s.Title, Creator: s.Creator, Director: s.Director, Narrator: s.Narrator,
+		Path: dir, Kind: provider.Audio, Provider: s.Provider, ItemID: s.ItemID, Name: s.Title, Creator: s.Creator, Director: s.Director, Narrator: s.Narrator,
 		Year: s.Year, Description: s.Description, Subjects: s.Subjects, SourceURL: s.URL, RightsLabel: s.RightsLabel, LicenseURL: s.LicenseURL,
 	}
 	if top == "Movies" {
@@ -130,7 +147,7 @@ func readTitle(root *os.Root, dir string) (Title, source, error) {
 		}
 		rel := path.Join(dir, f.SavedAs)
 		if info, err := root.Lstat(rel); err == nil && info.Mode().IsRegular() {
-			t.Files = append(t.Files, SavedFile{Path: rel, Name: strings.TrimSuffix(f.SavedAs, path.Ext(f.SavedAs)), Size: info.Size()})
+			t.Files = append(t.Files, SavedFile{Path: rel, Name: strings.TrimSuffix(f.SavedAs, path.Ext(f.SavedAs)), Size: info.Size(), URL: f.URL})
 			if f.SavedUTC.After(t.Added) {
 				t.Added = f.SavedUTC
 			}

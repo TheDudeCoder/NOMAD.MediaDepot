@@ -649,3 +649,26 @@ func BenchmarkDownload(b *testing.B) {
 		os.RemoveAll(filepath.Join(dir, "Audio"))
 	}
 }
+
+func TestSavedFileIsNotDownloadedAgainAfterClearing(t *testing.T) {
+	f := newFixture(t, 1, nil)
+	// Like the Library of Congress, which supplies no checksums.
+	f.source.change(func(i *provider.Item) { i.Files[0].SHA1, i.Files[0].URL = "", "https://x.example/f0.mp3" })
+	f.add()
+	j := f.wait(store.Completed)
+	if err := f.store.ClearFinished(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	item, _ := f.source.Details(t.Context(), "")
+	again := []Selection{{item, item.Files[0]}}
+	if n, err := f.Enqueue(t.Context(), again); n != 0 || err != nil {
+		t.Errorf("queued a saved file: %d, %v", n, err)
+	}
+	if err := os.Remove(filepath.Join(f.dir, j.RelPath)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.Enqueue(t.Context(), again); n != 1 || err != nil {
+		t.Errorf("could not download a deleted file again: %d, %v", n, err)
+	}
+	f.checkFile(f.wait(store.Completed))
+}

@@ -236,7 +236,7 @@ func rejected(format string, args ...any) error {
 }
 
 // Enqueue checks the limits for a whole batch and then queues it. It returns
-// how many files were added; the others were already listed. Rights are checked
+// how many files were added; the others were already listed or saved. Rights are checked
 // again from fresh metadata when each download starts.
 func (m *Manager) Enqueue(ctx context.Context, batch []Selection) (int, error) {
 	settings, err := m.store.Settings(ctx)
@@ -272,8 +272,15 @@ func (m *Manager) Enqueue(ctx context.Context, batch []Selection) (int, error) {
 	if err := m.drive.Require(total + outstanding + int64(settings.MinFreeGB)*gigabyte); err != nil {
 		return 0, err
 	}
+	saved, err := m.drive.SavedURLs()
+	if err != nil {
+		return 0, err
+	}
 	added := 0
 	for _, s := range batch {
+		if saved[s.File.URL] {
+			continue
+		}
 		ok, err := m.add(ctx, s)
 		if err != nil {
 			return added, err

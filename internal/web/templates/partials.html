@@ -12,22 +12,23 @@
 {{if .Error}}<div class="alert" role="alert"><p>{{.Error}}</p>
   <button type="button" class="quiet" hx-get="{{.RetryURL}}" hx-target="closest {{if .First}}.source{{else}}.alert{{end}}" hx-swap="outerHTML">Try again</button></div>
 {{else if .Page.Examined}}
-  <p class="count">{{if .First}}About {{.Page.Total}} matches at the source. {{end}}Showing {{len .Page.Items}} of {{.Page.Examined}} checked on this page{{if .Hidden}}; {{.Hidden}} shown under LibriVox instead{{end}}.</p>
-  {{if .Page.Items}}<ul class="cards">{{range .Page.Items}}{{template "card" .}}{{end}}</ul>
-  {{else if not .Hidden}}<p>Nothing on this page can be downloaded.{{if .MoreURL}} The next page may have more.{{end}}</p>{{end}}
+  <p class="count">{{if .First}}About {{.Page.Total}} matches at the source. {{end}}Showing {{len .Cards}} of {{.Page.Examined}} checked on this page{{if .Hidden}}; {{.Hidden}} shown under LibriVox instead{{end}}{{if .HiddenSaved}}; {{.HiddenSaved}} hidden because you already have files from {{if eq .HiddenSaved 1}}it{{else}}them{{end}}{{end}}.</p>
+  {{if .Cards}}<ul class="cards">{{range .Cards}}{{template "card" .}}{{end}}</ul>
+  {{else if not (or .Hidden .HiddenSaved)}}<p>Nothing on this page can be downloaded.{{if .MoreURL}} The next page may have more.{{end}}</p>{{end}}
   {{if .MoreURL}}<button type="button" class="more quiet" hx-get="{{.MoreURL}}" hx-swap="outerHTML">Show more from {{.Provider.Name}}</button>{{end}}
 {{else if and .First (not .Note)}}<p>No matches. Try fewer words or wider filters.</p>{{end}}
 {{if .First}}</section>{{end}}
 {{end}}
 
 {{define "card"}}
-<li class="card{{if not .Rights.Eligible}} blocked{{end}}">
+<li class="card{{if not .Rights.Eligible}} blocked{{end}}{{if .Saved}} have{{end}}">
   <div class="thumb" aria-hidden="true"><span>{{if eq .Kind "video"}}Film{{else}}Audio{{end}}</span>{{if .ThumbnailURL}}<img src="{{.ThumbnailURL}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{end}}</div>
   <div class="info">
     <h3>{{if .Rights.Eligible}}<label><input type="checkbox" name="pick" value="{{.ProviderID}}|{{.ID}}"> <span>{{.Title}}</span></label>{{else}}{{.Title}}{{end}}</h3>
     <p class="meta">{{if .Year}}{{.Year}} · {{end}}{{if eq .Kind "video"}}Video{{else}}Audio{{end}}{{if .Creator}} · {{.Creator}}{{end}}</p>
     <p class="meta">{{if .Reviews}}{{printf "%.1f" .Rating}} of 5, {{.Reviews}} review{{if ne .Reviews 1}}s{{end}}{{else}}Not rated{{end}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a></p>
     <p><span class="badge {{if .Rights.Eligible}}ok{{else}}no{{end}}">{{.Rights.Label}}</span>{{if .Rights.Caution}} <span class="badge warn">Check rights</span>{{end}}</p>
+    {{if .Saved}}<p><a class="badge kept" href="/library?q={{.SavedName}}">{{if eq .Kind "video"}}In your library{{else}}{{.Saved}} file{{if ne .Saved 1}}s{{end}} in your library{{end}}</a></p>{{end}}
     <details><summary>Details</summary>
       <p>{{.Rights.Reason}}</p>
       {{if .Rights.Caution}}<p class="note">{{.Rights.Caution}}</p>{{end}}
@@ -53,8 +54,8 @@
     <p class="meta">{{.Rights.Reason}}</p>
     {{if .Rights.Caution}}<p class="note">{{.Rights.Caution}}</p>{{end}}
     <ul class="files">{{range .Files}}
-      <li><label><input type="checkbox" name="file" value="{{.Value}}" data-size="{{.Size}}"{{if .Checked}} checked{{end}}>
-        <span>{{if .Track}}{{.Track}}. {{end}}{{.Title}}</span>
+      <li><label><input type="checkbox" name="file" value="{{.Value}}" data-size="{{.Size}}"{{if .Checked}} checked{{end}}{{if .Saved}} disabled{{end}}>
+        <span>{{if .Track}}{{.Track}}. {{end}}{{.Title}}{{if .Saved}} <span class="badge kept">Already saved</span>{{end}}</span>
         <small>{{.Ext}}{{if .Format}}, {{.Format}}{{end}}{{if .Height}}, {{.Height}}p{{end}}{{if .Seconds}}, {{duration .Seconds}}{{end}}, {{if .Size}}{{bytes .Size}}{{else}}size unknown{{end}}</small></label></li>{{end}}
     </ul>{{end}}
   </fieldset>
