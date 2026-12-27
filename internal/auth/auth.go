@@ -18,8 +18,7 @@ import (
 )
 
 const (
-	// MinPassword and MaxPassword bound the password length in bytes. The maximum is bcrypt's.
-	MinPassword = 10
+	// MaxPassword is bcrypt's limit in bytes. How strong a password is, is up to the user.
 	MaxPassword = 72
 	// DefaultCost is bcrypt's work factor. Only tests should use less.
 	DefaultCost = 12
@@ -36,7 +35,7 @@ var (
 	ErrWrongSecret  = errors.New("The setup secret is not correct.")                             //nolint:staticcheck // user-facing
 	ErrWrongLogin   = errors.New("The user name or password is not correct.")                    //nolint:staticcheck // user-facing
 	ErrThrottled    = errors.New("Too many failed attempts. Wait five minutes, then try again.") //nolint:staticcheck // user-facing
-	ErrWeakPassword = errors.New("Use a password of 10 to 72 characters.")                       //nolint:staticcheck // user-facing
+	ErrBadPassword  = errors.New("Enter a password of up to 72 characters.")                     //nolint:staticcheck // user-facing
 	ErrBadUserName  = errors.New("Enter a user name of up to 50 characters.")                    //nolint:staticcheck // user-facing
 	ErrAlreadySetUp = errors.New("Media Depot is already set up. Sign in instead.")              //nolint:staticcheck // user-facing
 )
@@ -133,7 +132,8 @@ func (a *Service) credentials(username, password string) (name, hash string, err
 
 // Login checks the credentials and returns a new session token.
 func (a *Service) Login(ctx context.Context, ip netip.Addr, username, password string) (string, error) {
-	if a.throttled(ip) {
+	// Counted before the slow check, so that guesses sent all at once are limited too.
+	if !a.recordFailure(ip) {
 		return "", ErrThrottled
 	}
 	name, hash, err := a.store.Admin(ctx)
@@ -146,7 +146,6 @@ func (a *Service) Login(ctx context.Context, ip netip.Addr, username, password s
 		stored = []byte(hash)
 	}
 	if bcrypt.CompareHashAndPassword(stored, []byte(password)) != nil || !known {
-		a.recordFailure(ip)
 		return "", ErrWrongLogin
 	}
 	a.mu.Lock()
@@ -199,8 +198,8 @@ func tokenHash(token string) []byte {
 }
 
 func (a *Service) hash(password string) (string, error) {
-	if len(password) < MinPassword || len(password) > MaxPassword {
-		return "", ErrWeakPassword
+	if password == "" || len(password) > MaxPassword {
+		return "", ErrBadPassword
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), a.cost)
 	return string(hash), err
@@ -213,7 +212,8 @@ func (a *Service) throttled(ip netip.Addr) bool {
 	return f.count >= maxFailures && time.Now().Before(f.until)
 }
 
-func (a *Service) recordFailure(ip netip.Addr) {
+// recordFailure counts a failed attempt. It reports false if the address had too many already.
+func (a *Service) recordFailure(ip netip.Addr) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
@@ -228,5 +228,9 @@ func (a *Service) recordFailure(ip netip.Addr) {
 	if now.After(f.until) {
 		f.count = 0
 	}
+	if f.count >= maxFailures {
+		return false
+	}
 	a.failures[ip] = failure{count: f.count + 1, until: now.Add(failureWindow)}
+	return true
 }

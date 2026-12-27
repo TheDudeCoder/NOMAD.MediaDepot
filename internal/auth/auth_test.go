@@ -3,6 +3,9 @@ package auth
 import (
 	"errors"
 	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -35,7 +38,7 @@ func TestSetup(t *testing.T) {
 		want                   error
 	}{
 		{"wrong", "me", password, ErrWrongSecret}, {"", "me", password, ErrWrongSecret},
-		{secret, " ", password, ErrBadUserName}, {secret, "me", "short", ErrWeakPassword},
+		{secret, " ", password, ErrBadUserName}, {secret, "me", "", ErrBadPassword}, {secret, "me", strings.Repeat("x", 73), ErrBadPassword},
 	} {
 		if _, err := a.SetUp(ctx, here, tc.secret, tc.name, tc.password); !errors.Is(err, tc.want) {
 			t.Errorf("%+v: %v", tc, err)
@@ -123,7 +126,7 @@ func TestReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Reset(ctx, "new", "short"); !errors.Is(err, ErrWeakPassword) {
+	if err := a.Reset(ctx, "new", ""); !errors.Is(err, ErrBadPassword) {
 		t.Error(err)
 	}
 	if err := a.Reset(ctx, " ", password); !errors.Is(err, ErrBadUserName) {
@@ -143,5 +146,35 @@ func TestReset(t *testing.T) {
 	}
 	if _, err := a.Login(ctx, here, "new", "another password"); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestShortPasswordIsAllowed(t *testing.T) {
+	a := newService(t, "")
+	if _, err := a.SetUp(t.Context(), here, "", "me", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Login(t.Context(), here, "me", "1"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestSimultaneousGuessesAreLimited(t *testing.T) {
+	a := newService(t, secret)
+	if _, err := a.SetUp(t.Context(), here, secret, "me", password); err != nil {
+		t.Fatal(err)
+	}
+	var checked atomic.Int32
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Go(func() {
+			if _, err := a.Login(t.Context(), elsewhere, "me", "wrong password"); errors.Is(err, ErrWrongLogin) {
+				checked.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := checked.Load(); n != maxFailures {
+		t.Errorf("%d passwords were checked, want %d", n, maxFailures)
 	}
 }

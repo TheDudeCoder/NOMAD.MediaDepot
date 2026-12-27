@@ -1,5 +1,11 @@
 {{define "alert"}}<p class="alert" role="alert">{{.}}</p>{{end}}
 
+{{define "strength"}}<div class="strength" hidden>
+    <div class="bar" role="meter" aria-label="Password strength" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
+    <p class="meta"><span>Weak</span><span>Strong</span></p>
+  </div>
+  <p class="meta">Tip: make it long, and mix letters, numbers and symbols.</p>{{end}}
+
 {{define "search-sections"}}{{range .}}
 <section class="source" hx-get="{{.URL}}" hx-trigger="load" hx-swap="outerHTML">
   <h2>{{.Name}}</h2>

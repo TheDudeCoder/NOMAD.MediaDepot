@@ -413,7 +413,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 // userMessage returns text that is safe and useful to show, logging anything unexpected.
 func (s *Server) userMessage(err error) string {
-	for _, known := range []error{auth.ErrWrongSecret, auth.ErrWrongLogin, auth.ErrThrottled, auth.ErrWeakPassword, auth.ErrBadUserName, auth.ErrAlreadySetUp, errPasswordMismatch} {
+	for _, known := range []error{auth.ErrWrongSecret, auth.ErrWrongLogin, auth.ErrThrottled, auth.ErrBadPassword, auth.ErrBadUserName, auth.ErrAlreadySetUp, errPasswordMismatch} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}

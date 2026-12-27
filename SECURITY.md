@@ -6,7 +6,7 @@ Report problems privately through **Security → Report a vulnerability** on the
 
 | Risk | Protection |
 |---|---|
-| Password guessing | bcrypt, and a five-minute block per address after five failures |
+| Password guessing | bcrypt, and a five-minute block per address after five failures, also when guesses are sent all at once |
 | Stolen database | Session tokens are stored only as hashes |
 | Malicious websites | `SameSite=Strict` cookies, cross-origin checks, and a strict content security policy. With the login off, only IP addresses, local names and trusted proxies are accepted. |
 | Hostile metadata | Shown as plain text; file names are rebuilt from safe characters |
@@ -23,6 +23,7 @@ The container holds only the program, licenses and TLS certificates. It does not
 
 - It is made for a trusted home network, not the public internet.
 - On a new installation, the first visitor creates the administrator account. Create yours right away, or set `MEDIA_DEPOT_SETUP_SECRET` so that only someone who knows it can.
+- Any password is accepted; a bar shows roughly how strong it is. Someone on your network who guesses a weak one can delete saved media and change settings.
 - With `MEDIA_DEPOT_AUTH=none`, everyone who can reach the app can search, download, cancel downloads, play saved files, change settings and set a new password. Deleting saved files is not available then.
 - Without an HTTPS proxy, passwords and cookies cross your network unencrypted.
 - Thumbnails load directly from the sources, so they can see your browser's IP address.

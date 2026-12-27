@@ -29,6 +29,26 @@
     $("stop").addEventListener("click", () => { screen.pause(); screen.removeAttribute("src"); screen.load(); player.hidden = true; });
   }
 
+  // A rough estimate, only to inform: every password is accepted. Common words,
+  // years, repeats and runs such as "1234" hardly count.
+  function strength(password) {
+    const text = password.replace(/pass(word)?|qwerty|admin|letmein|welcome|love|summer|winter|spring|autumn|media|depot|nomad|jellyfin|(19|20)\d\d/gi, "a");
+    const kinds = [[/[a-z]/, 26], [/[A-Z]/, 26], [/[0-9]/, 10], [/[^a-zA-Z0-9]/, 33]];
+    const choices = kinds.reduce((sum, [kind, n]) => sum + (kind.test(text) ? n : 0), 1);
+    const useful = [...text].filter((c, i, all) => i === 0 || Math.abs(c.codePointAt(0) - all[i - 1].codePointAt(0)) > 1).length;
+    return Math.min(100, useful * Math.log2(choices) * 1.1);
+  }
+  for (const box of document.querySelectorAll(".strength")) {
+    const bar = box.querySelector(".bar");
+    box.hidden = false;
+    box.closest("form").elements.password.addEventListener("input", (e) => {
+      const value = Math.round(strength(e.target.value));
+      bar.style.setProperty("--strength", value + "%");
+      bar.setAttribute("aria-valuenow", value);
+      bar.setAttribute("aria-valuetext", value < 45 ? "Weak" : value < 75 ? "Medium" : "Strong");
+    });
+  }
+
   const picks = $("picks");
   if (!picks) { return; }
   const review = $("review");

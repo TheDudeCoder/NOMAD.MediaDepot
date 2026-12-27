@@ -4,8 +4,9 @@
   {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
   {{if .NeedsSecret}}<label>Setup secret, from <code>MEDIA_DEPOT_SETUP_SECRET</code> <input type="password" name="secret" autocomplete="off" required></label>{{end}}
   <label>User name <input name="username" value="{{.UserName}}" autocomplete="username" maxlength="50" required autofocus></label>
-  <label>Password, at least 10 characters <input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
-  <label>Repeat password <input type="password" name="confirm" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+  <label>Password <input type="password" name="password" autocomplete="new-password" maxlength="72" required></label>
+  {{template "strength"}}
+  <label>Repeat password <input type="password" name="confirm" autocomplete="new-password" maxlength="72" required></label>
   <button type="submit">Create account</button>
 </form>
 {{end}}
