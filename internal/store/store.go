@@ -34,6 +34,7 @@ type Store struct{ db *sql.DB }
 // Open opens the database in dir and applies pending migrations.
 func Open(ctx context.Context, dir string) (*Store, error) {
 	file := filepath.Join(dir, FileName)
+	keepPrivate(file)
 	query := url.Values{"_txlock": {"immediate"}, "_pragma": {
 		"busy_timeout(10000)", "journal_mode(WAL)", "synchronous(FULL)", "foreign_keys(ON)", "temp_store(MEMORY)", "cache_size(-1000)",
 	}}
@@ -50,6 +51,18 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		return nil, fmt.Errorf("prepare database %s: %w", file, err)
 	}
 	return s, nil
+}
+
+// keepPrivate lets only the application's user read the database, which holds the
+// password hash. SQLite gives its companion files the same permissions. Some file
+// systems have no permissions, so failing is not an error; SQLite reports real problems.
+func keepPrivate(file string) {
+	if f, err := os.OpenFile(file, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
+		_ = f.Close()
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} { // made by an earlier version
+		_ = os.Chmod(file+suffix, 0o600)
+	}
 }
 
 // Close flushes and closes the database.
@@ -102,8 +115,18 @@ func (s *Store) Backup(ctx context.Context, file string) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, "VACUUM INTO ?", file)
-	return err
+	// SQLite accepts an empty file, so this one decides who can read the copy.
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", file); err != nil {
+		return errors.Join(err, os.Remove(file))
+	}
+	return nil
 }
 
 func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {

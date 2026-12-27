@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -219,5 +220,38 @@ func TestBackupAndMigrationSafety(t *testing.T) {
 	}
 	if _, err := Open(ctx, broken); err == nil {
 		t.Error("opened a damaged database")
+	}
+}
+
+func TestDatabaseIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no such permissions")
+	}
+	dir := t.TempDir()
+	// An earlier version left files that everyone could read.
+	file := filepath.Join(dir, FileName)
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	copied := filepath.Join(dir, "copy.db")
+	if err := s.Backup(t.Context(), copied); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{file, file + "-wal", file + "-shm", copied} {
+		info, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 || (name == copied && info.Size() == 0) {
+			t.Errorf("%s: %v, %d bytes", filepath.Base(name), info.Mode(), info.Size())
+		}
+	}
+	if err := s.Backup(t.Context(), copied); err == nil {
+		t.Error("a backup was overwritten")
 	}
 }

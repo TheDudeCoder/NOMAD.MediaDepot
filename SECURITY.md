@@ -7,7 +7,7 @@ Report problems privately through **Security → Report a vulnerability** on the
 | Risk | Protection |
 |---|---|
 | Password guessing | bcrypt, and a five-minute block per address after five failures, also when guesses are sent all at once |
-| Stolen database | Session tokens are stored only as hashes |
+| Stolen database | Only Media Depot's own user can read the database and its backups. The password and session tokens are stored only as hashes. |
 | Malicious websites | `SameSite=Strict` cookies, cross-origin checks, and a strict content security policy. With the login off, only IP addresses, local names and trusted proxies are accepted. |
 | Hostile metadata | Shown as plain text; file names are rebuilt from safe characters |
 | Requests to internal systems | HTTPS only, to each source's own domains, checked on every redirect; private addresses are refused after name resolution |

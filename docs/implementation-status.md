@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 27 December 2026. Test versions up to 1.0.0-rc.12 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 27 December 2026. Test versions up to 1.0.0-rc.13 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
