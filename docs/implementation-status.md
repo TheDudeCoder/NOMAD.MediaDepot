@@ -1,10 +1,11 @@
 # Implementation status
 
-Last updated 27 December 2026. Test versions up to 1.0.0-rc.11 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 27 December 2026. Test versions up to 1.0.0-rc.12 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
 - Three sources behind one interface, with rights checks
+- Search by keywords, title, genre, year, rating and reviews; titles already in the library are marked and can be hidden
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
 - Media folder choice in the app, media drive protection, Jellyfin layout, metadata files
 - Account setup, optional no-login mode, sessions, throttling, cross-site protection
@@ -22,6 +23,8 @@ Last updated 27 December 2026. Test versions up to 1.0.0-rc.11 are published; 1.
 | Compose file | Pass: starts healthy, second result page, database backup, refuses a missing folder on Linux |
 | Browser test in Chromium against live sources | Pass: setup, search, review, download, phone layout |
 | Browser test in Edge with sample files | Pass: library search, details, deleting, phone layout; a film and audio played and skipped ahead |
+| Browser test in Edge against live sources, rc.10 and rc.11 | Pass: title search, marking and hiding saved titles, saved files cannot be chosen again, phone layout |
+| Search of the git history and published programs for personal data and secrets | None found on 27 December 2026 |
 | Container killed during a live download | Resumed at byte 1,785,368; checksums matched |
 
 The browser tests were run by hand and are not part of CI.
@@ -41,9 +44,11 @@ The browser tests were run by hand and are not part of CI.
 - **LibriVox search** uses the Internet Archive's index of LibriVox's collection, because LibriVox's own search is too limited.
 - **Same item in two sources:** LibriVox recordings appear under LibriVox when both are searched. A file is downloaded once, whichever source it came through.
 - **Titles already in the library** are marked in search results and can be hidden. Saved files cannot be chosen again; there is no "Replace", because finished media is never overwritten. To replace a damaged file, delete it in the Library first.
+- **Title search** puts exact titles first, then the most downloaded, because the Internet Archive's own relevance order hides well-known films.
 - **Interrupted downloads** stay paused after a restart until the user resumes them.
 - **Library** plays saved files without converting them and leaves playlists, resuming and TV apps to Jellyfin. Deleting needs the login.
 - **Genre** in the Library comes from a fixed list of common genres, matched against the subjects the source supplied. A title is listed once, under the most telling match; without a match it is under "Genre not known".
 - **Login** is on by default and can be turned off. New installations let the first visitor create the account; a setup secret is optional.
+- **Passwords** can be anything up to 72 characters. A bar shows the strength, but the choice is the user's.
 - **Starting as root:** only to take over folders that Docker created for root, so that installing needs no terminal. The program then switches to user 1000 for good.
 - **Posters** are not saved. Saving them, for the Library and Jellyfin, is an idea for after 1.0.0.

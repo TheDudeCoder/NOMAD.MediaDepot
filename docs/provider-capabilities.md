@@ -1,6 +1,6 @@
 # Sources: what they offer and how rights are checked
 
-Checked against the live services on 24 December 2026.
+Checked against the live services on 24 December 2026, and the title filter on 27 December 2026.
 
 | | Internet Archive | LibriVox | Library of Congress |
 |---|---|---|---|

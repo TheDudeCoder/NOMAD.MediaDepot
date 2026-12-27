@@ -4,7 +4,8 @@
 
 Media Depot is a small self-hosted web app that finds films and audio you may legally keep, and saves them in folders that Jellyfin understands. It runs as one container, by itself or as a custom app in [Project NOMAD](https://github.com/Crosstalk-Solutions/project-nomad). It is an independent project, not affiliated with Project NOMAD or Jellyfin.
 
-- Searches the **Internet Archive**, **LibriVox** and the **Library of Congress**. No API keys or accounts.
+- Searches the **Internet Archive**, **LibriVox** and the **Library of Congress** by keywords, title, genre, year or rating. No API keys or accounts.
+- Marks what you already have in the search results, and never downloads a saved file twice.
 - Only offers files whose metadata shows an approved license or a US government publisher, and saves that evidence next to each file.
 - Plays what you saved in the browser, or through Jellyfin.
 - Pauses, resumes and verifies downloads, also after a power cut.
@@ -64,6 +65,7 @@ Internet access is needed only to search and download; saved files and the downl
 
 ## What you will and won't find
 
+- For a film you know by name, use **More filters → Title contains**. Keywords also search descriptions and tags, which suits subjects like "film noir".
 - Many Internet Archive items have no license field. They are visible when you turn off "Only show titles that can be downloaded", but stay blocked.
 - Music is blocked, because sources do not state the rights to both composition and recording.
 - Few Library of Congress items qualify, because its usual rights statement is not specific to an item. See [docs/provider-capabilities.md](docs/provider-capabilities.md).
