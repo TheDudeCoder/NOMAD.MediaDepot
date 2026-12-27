@@ -33,6 +33,7 @@ type Title struct {
 	SourceURL   string
 	RightsLabel string
 	LicenseURL  string
+	Added       time.Time // when its newest file was saved
 	Files       []SavedFile
 }
 
@@ -130,6 +131,9 @@ func readTitle(root *os.Root, dir string) (Title, source, error) {
 		rel := path.Join(dir, f.SavedAs)
 		if info, err := root.Lstat(rel); err == nil && info.Mode().IsRegular() {
 			t.Files = append(t.Files, SavedFile{Path: rel, Name: strings.TrimSuffix(f.SavedAs, path.Ext(f.SavedAs)), Size: info.Size()})
+			if f.SavedUTC.After(t.Added) {
+				t.Added = f.SavedUTC
+			}
 		}
 	}
 	slices.SortFunc(t.Files, func(a, b SavedFile) int { return strings.Compare(a.Path, b.Path) })

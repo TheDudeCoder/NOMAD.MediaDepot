@@ -706,6 +706,35 @@ func TestLibrarySearch(t *testing.T) {
 	contains(t, page(title().Files, ""), "<details>", "Delete all 3 files")
 }
 
+func TestLibraryFilterAndSort(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	s.save("Audio/Tales [x]/01.mp3", "abc")
+	contains(t, s.get("/library?kind=video"), "0 titles", `<option value="video" selected>`, "Show all")
+	s.save("Movies/Film (1951) [y]/Film (1951).mp4", "abc")
+	films := s.get("/library?kind=video&sort=genre")
+	contains(t, films, "1 title,", "Film</span>", "<h2>Drama</h2>", `<option value="genre" selected>`, "/library?sort=genre")
+	lacks(t, films, "Audio</span>")
+	contains(t, s.get("/library?sort=creator"), "2 titles", "<h2>Ann</h2>")
+	contains(t, s.get("/library?sort=year"), "<h2>1950s</h2>")
+	contains(t, s.get("/library?sort=added"), "<h2>Added "+time.Now().Format("2 January 2006"))
+	lacks(t, s.get("/library?sort=name"), "<h2>")
+	contains(t, s.get("/library?sort=nonsense&kind=nonsense"), "<h2>One</h2>", "2 titles")
+
+	old := media.Title{Year: 1931, Creator: "bea", Subjects: []string{"Bela Lugosi", "Drama", "classic horror"}, Added: time.Unix(1000, 0)}
+	recent := media.Title{Year: 1948, Creator: "Cy", Subjects: []string{"warsaw", "Sci-Fi"}, Added: time.Unix(2000, 0)}
+	for sort, want := range map[string][3]string{
+		"genre": {"Horror", "Science fiction", "Genre not known"}, "creator": {"bea", "Cy", "Creator not known"}, "year": {"1930s", "1940s", "Year not known"},
+	} {
+		if got := [3]string{s.web.heading(sort, old).Name, s.web.heading(sort, recent).Name, s.web.heading(sort, media.Title{}).Name}; got != want {
+			t.Errorf("%s: %q, want %q", sort, got, want)
+		}
+	}
+	if a, b, c := s.web.heading("added", recent), s.web.heading("added", old), s.web.heading("added", media.Title{}); a.Order >= b.Order || b.Order >= c.Order {
+		t.Error("the newest does not come first", a, b, c)
+	}
+}
+
 func TestLibraryWithoutLogin(t *testing.T) {
 	s := newSiteWith(t, "", true)
 	const rel = "Audio/Tales [x]/01.mp3"

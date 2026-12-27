@@ -7,6 +7,10 @@
     if (e.target instanceof HTMLImageElement && e.target.closest(".thumb")) { e.target.remove(); }
   }, true);
 
+  // Choosing a filter or order in the library applies it right away.
+  const find = $("find");
+  if (find) { find.addEventListener("change", (e) => { if (e.target instanceof HTMLSelectElement) { find.requestSubmit(); } }); }
+
   const player = $("player");
   if (player) {
     const screen = $("screen");

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 27 December 2026. Test versions up to 1.0.0-rc.7 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 27 December 2026. Test versions up to 1.0.0-rc.8 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
@@ -8,7 +8,7 @@ Last updated 27 December 2026. Test versions up to 1.0.0-rc.7 are published; 1.0
 - Persistent queue: pause, resume, retry, cancel, crash recovery, limits
 - Media folder choice in the app, media drive protection, Jellyfin layout, metadata files
 - Account setup, optional no-login mode, sessions, throttling, cross-site protection
-- Library: grouped by source, search that shows only matching files, film and audio labels, saved details, playing, saving a copy, deleting
+- Library: search that shows only matching files, a filter for films or audio, sorting by source, date added, name, genre, creator or year, film and audio labels, saved details, playing, saving a copy, deleting
 - Discover, Downloads, Library and Settings pages for desktop and phone, with Day Ops and Night Ops themes
 - Container, smoke test, CI and release workflows, documentation
 
@@ -42,6 +42,7 @@ The browser tests were run by hand and are not part of CI.
 - **Same item in two sources:** LibriVox recordings appear under LibriVox when both are searched. A file is downloaded once, whichever source it came through.
 - **Interrupted downloads** stay paused after a restart until the user resumes them.
 - **Library** plays saved files without converting them and leaves playlists, resuming and TV apps to Jellyfin. Deleting needs the login.
+- **Genre** in the Library comes from a fixed list of common genres, matched against the subjects the source supplied. A title is listed once, under the most telling match; without a match it is under "Genre not known".
 - **Login** is on by default and can be turned off. New installations let the first visitor create the account; a setup secret is optional.
 - **Starting as root:** only to take over folders that Docker created for root, so that installing needs no terminal. The program then switches to user 1000 for good.
 - **Posters** are not saved. Saving them, for the Library and Jellyfin, is an idea for after 1.0.0.

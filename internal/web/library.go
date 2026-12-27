@@ -1,10 +1,13 @@
 package web
 
 import (
+	"cmp"
 	"errors"
+	"math"
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +25,34 @@ var mediaTypes = map[string]string{
 	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac", ".wav": "audio/wav",
 }
 
+// genres are looked for in a title's subjects, which also hold names, places and
+// odd tags. The first match counts, so the telling ones come before the broad ones.
+var genres = []struct {
+	name  string
+	words *regexp.Regexp
+}{
+	{"Western", regexp.MustCompile(`(?i)\bwesterns?\b`)},
+	{"Horror", regexp.MustCompile(`(?i)\bhorror\b`)},
+	{"Science fiction", regexp.MustCompile(`(?i)\b(science[ -]fiction|sci-?fi)\b`)},
+	{"Film noir", regexp.MustCompile(`(?i)\bnoir\b`)},
+	{"Mystery", regexp.MustCompile(`(?i)\b(myster(y|ies)|detectives?)\b`)},
+	{"Crime", regexp.MustCompile(`(?i)\bcrimes?\b`)},
+	{"Animation", regexp.MustCompile(`(?i)\b(animat(ion|ed)|cartoons?)\b`)},
+	{"Documentary", regexp.MustCompile(`(?i)\bdocumentar(y|ies)\b`)},
+	{"Music", regexp.MustCompile(`(?i)\b(music|musicals?|songs?)\b`)},
+	{"Fantasy", regexp.MustCompile(`(?i)\b(fantasy|fairy tales?)\b`)},
+	{"Children", regexp.MustCompile(`(?i)\b(child(ren)?|juvenile)\b`)},
+	{"War", regexp.MustCompile(`(?i)\bwar\b`)},
+	{"Thriller", regexp.MustCompile(`(?i)\b(thrillers?|suspense)\b`)},
+	{"Adventure", regexp.MustCompile(`(?i)\badventures?\b`)},
+	{"Romance", regexp.MustCompile(`(?i)\b(romances?|romantic)\b`)},
+	{"Comedy", regexp.MustCompile(`(?i)\b(comed(y|ies)|humou?r)\b`)},
+	{"Poetry", regexp.MustCompile(`(?i)\b(poetry|poems?)\b`)},
+	{"History", regexp.MustCompile(`(?i)\bhistory\b`)},
+	{"Drama", regexp.MustCompile(`(?i)\bdramas?\b`)},
+	{"Literature", regexp.MustCompile(`(?i)\bliterature\b`)},
+}
+
 type librarySection struct {
 	Name   string
 	Titles []libraryTitle
@@ -33,23 +64,37 @@ type libraryTitle struct {
 	All int
 }
 
+// heading is what a title is listed under. Order comes first when sorting, then Name.
+type heading struct {
+	Order int64
+	Name  string
+}
+
 type libraryRow struct {
 	media.SavedFile
 	CanRemove bool
 }
 
 type libraryData struct {
-	Query, Problem, Notice string
-	Sections               []librarySection
-	Total, Files           int
-	Size                   int64
-	CanRemove              bool
-	Previous, Next         int
+	Query, Kind, Sort string
+	Problem, Notice   string
+	Sections          []librarySection
+	Total, Files      int
+	Size              int64
+	CanRemove         bool
+	Previous, Next    int
 }
 
 func (s *Server) library(w http.ResponseWriter, r *http.Request) {
-	data := libraryData{Query: strings.TrimSpace(r.URL.Query().Get("q")), CanRemove: !s.Config.NoLogin}
-	if r.URL.Query().Get("removed") != "" {
+	q := r.URL.Query()
+	data := libraryData{Query: strings.TrimSpace(q.Get("q")), Kind: q.Get("kind"), Sort: q.Get("sort"), CanRemove: !s.Config.NoLogin}
+	if data.Kind != string(provider.Video) && data.Kind != string(provider.Audio) {
+		data.Kind = ""
+	}
+	if !slices.Contains([]string{"added", "name", "genre", "creator", "year"}, data.Sort) {
+		data.Sort = "source"
+	}
+	if q.Get("removed") != "" {
 		data.Notice = "Deleted. Jellyfin forgets it after its next library scan."
 	}
 	saved, err := s.Drive.Library()
@@ -58,6 +103,9 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 	}
 	var titles []libraryTitle
 	for _, t := range saved {
+		if data.Kind != "" && data.Kind != string(t.Kind) {
+			continue
+		}
 		all := len(t.Files)
 		t.Files = matching(t, data.Query)
 		if len(t.Files) == 0 {
@@ -68,25 +116,60 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 		data.Size += t.Size()
 	}
 	data.Total = len(titles)
-	slices.SortStableFunc(titles, func(a, b libraryTitle) int { return s.sourceOrder(a.Title) - s.sourceOrder(b.Title) })
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	slices.SortStableFunc(titles, func(a, b libraryTitle) int { // they are in order of name already
+		x, y := s.heading(data.Sort, a.Title), s.heading(data.Sort, b.Title)
+		return cmp.Or(cmp.Compare(x.Order, y.Order), strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)))
+	})
+	page, _ := strconv.Atoi(q.Get("page"))
 	page = max(1, min(page, (len(titles)+titlesPerPage-1)/titlesPerPage))
 	data.Previous = page - 1
 	if page*titlesPerPage < len(titles) {
 		data.Next = page + 1
 	}
 	for _, t := range titles[min(len(titles), (page-1)*titlesPerPage):min(len(titles), page*titlesPerPage)] {
-		name := "Other sources"
-		if i := s.sourceOrder(t.Title); i < len(s.AllProviders) {
-			name = s.AllProviders[i].Name
-		}
-		if n := len(data.Sections); n == 0 || data.Sections[n-1].Name != name {
+		name := s.heading(data.Sort, t.Title).Name
+		if n := len(data.Sections); n == 0 || !strings.EqualFold(data.Sections[n-1].Name, name) {
 			data.Sections = append(data.Sections, librarySection{Name: name})
 		}
 		section := &data.Sections[len(data.Sections)-1]
 		section.Titles = append(section.Titles, t)
 	}
 	s.page(w, r, http.StatusOK, "library", "Library", data)
+}
+
+// heading finds where a title belongs. Titles that lack the information come last.
+func (s *Server) heading(sort string, t media.Title) heading {
+	switch sort {
+	case "name":
+		return heading{}
+	case "added":
+		if t.Added.IsZero() {
+			return heading{math.MaxInt64, "Date not known"}
+		}
+		return heading{-t.Added.Unix(), "Added " + t.Added.Local().Format("2 January 2006")}
+	case "genre":
+		for _, g := range genres {
+			if slices.ContainsFunc(t.Subjects, g.words.MatchString) {
+				return heading{0, g.name}
+			}
+		}
+		return heading{1, "Genre not known"}
+	case "creator":
+		if t.Creator == "" {
+			return heading{1, "Creator not known"}
+		}
+		return heading{0, t.Creator}
+	case "year":
+		if t.Year == 0 {
+			return heading{math.MaxInt64, "Year not known"}
+		}
+		return heading{int64(t.Year), strconv.Itoa(t.Year/10*10) + "s"}
+	}
+	i := s.sourceOrder(t)
+	if i < len(s.AllProviders) {
+		return heading{int64(i), s.AllProviders[i].Name}
+	}
+	return heading{int64(i), "Other sources"}
 }
 
 // sourceOrder is the position of a title's source in the display order. Sources

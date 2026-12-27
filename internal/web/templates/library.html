@@ -3,14 +3,16 @@
 <p class="lead">Everything Media Depot has saved. Play it here, or use Jellyfin on your TV and phone.</p>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{if .Problem}}<p class="alert" role="alert">{{.Problem}}</p>{{end}}
-{{if or .Total .Query}}<form class="row" method="get" action="/library">
+{{if or .Total .Query .Kind}}<form class="row" id="find" method="get" action="/library">
   <label class="grow">Find in your library <input type="search" name="q" value="{{.Query}}" maxlength="200"></label>
+  <label>Show <select name="kind"><option value="">Films and audio</option><option value="video"{{if eq .Kind "video"}} selected{{end}}>Films</option><option value="audio"{{if eq .Kind "audio"}} selected{{end}}>Audio</option></select></label>
+  <label>Sort by <select name="sort"><option value="source"{{if eq .Sort "source"}} selected{{end}}>Source</option><option value="added"{{if eq .Sort "added"}} selected{{end}}>Recently added</option><option value="name"{{if eq .Sort "name"}} selected{{end}}>Name (A–Z)</option><option value="genre"{{if eq .Sort "genre"}} selected{{end}}>Genre</option><option value="creator"{{if eq .Sort "creator"}} selected{{end}}>Creator</option><option value="year"{{if eq .Sort "year"}} selected{{end}}>Year</option></select></label>
   <button type="submit">Find</button>
 </form>
-<p class="count">{{if .Query}}{{.Files}} {{if eq .Files 1}}file matches{{else}}files match{{end}} “{{.Query}}”{{if .Files}}, {{bytes .Size}}{{end}} · <a href="/library">Show all</a>{{else}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}, {{bytes .Size}}{{end}}</p>
+<p class="count">{{if .Query}}{{.Files}} {{if eq .Files 1}}file matches{{else}}files match{{end}} “{{.Query}}”{{if .Files}}, {{bytes .Size}}{{end}}{{else}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}, {{bytes .Size}}{{end}}{{if or .Query .Kind}} · <a href="/library?sort={{.Sort}}">Show all</a>{{end}}</p>
 {{else if not .Problem}}<p class="empty">Nothing here yet. Choose something on the <a href="/">Discover</a> page.</p>{{end}}
 {{$remove := .CanRemove}}{{$query := .Query}}
-{{range .Sections}}<section><h2>{{.Name}}</h2>
+{{range .Sections}}<section>{{with .Name}}<h2>{{.}}</h2>{{end}}
   <div class="panel saved">{{range .Titles}}
     {{if eq (len .Files) 1}}<div class="track">{{$file := index .Files 0}}{{template "play" $file}}
       <div class="name"><strong>{{.Name}}</strong>{{if and (or (ne .Kind "video") (gt .All 1)) (ne $file.Name .Name)}} {{$file.Name}}{{end}}
@@ -27,8 +29,8 @@
   </div>
 </section>{{end}}
 {{if or .Previous .Next}}<nav class="actions" aria-label="Pages">
-  {{if .Previous}}<a href="/library?q={{.Query}}&amp;page={{.Previous}}">Previous</a>{{end}}
-  {{if .Next}}<a href="/library?q={{.Query}}&amp;page={{.Next}}">Next</a>{{end}}
+  {{if .Previous}}<a href="/library?q={{.Query}}&amp;kind={{.Kind}}&amp;sort={{.Sort}}&amp;page={{.Previous}}">Previous</a>{{end}}
+  {{if .Next}}<a href="/library?q={{.Query}}&amp;kind={{.Kind}}&amp;sort={{.Sort}}&amp;page={{.Next}}">Next</a>{{end}}
 </nav>{{end}}
 <section id="player" class="player" aria-label="Player" hidden>
   <div class="dialog-head"><strong id="playing"></strong><button type="button" class="quiet" id="stop">Close</button></div>
