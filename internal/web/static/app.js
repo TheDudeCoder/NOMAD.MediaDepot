@@ -7,6 +7,15 @@
     if (e.target instanceof HTMLImageElement && e.target.closest(".thumb")) { e.target.remove(); }
   }, true);
 
+  // On narrow screens the menu opens from a button.
+  const menu = $("menu");
+  if (menu) {
+    const show = (open) => menu.setAttribute("aria-expanded", open);
+    const isOpen = () => menu.getAttribute("aria-expanded") === "true";
+    document.addEventListener("click", (e) => { show(menu.contains(e.target) && !isOpen()); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { show(false); menu.focus(); } });
+  }
+
   // Choosing a filter or order in the library applies it right away.
   const find = $("find");
   if (find) { find.addEventListener("change", (e) => { if (e.target instanceof HTMLSelectElement) { find.requestSubmit(); } }); }
@@ -51,6 +60,13 @@
 
   const picks = $("picks");
   if (!picks) { return; }
+  // Everything but the keywords goes back to how the page opens.
+  $("reset-filters").addEventListener("click", () => {
+    const form = $("search");
+    const words = form.elements.q.value;
+    form.reset();
+    form.elements.q.value = words;
+  });
   const review = $("review");
   const boxes = () => [...picks.querySelectorAll('input[name="pick"]')];
 
@@ -93,7 +109,12 @@
       if (!review.open) { review.showModal(); }
     }
   });
-  document.body.addEventListener("htmx:afterSwap", () => { showPicked(); showTotal(); });
+  document.body.addEventListener("htmx:afterSwap", (e) => {
+    showPicked();
+    showTotal();
+    // On a phone, results start below the screen.
+    if (e.detail.target.id === "results" && matchMedia("(max-width: 34rem)").matches) { e.detail.target.scrollIntoView(); }
+  });
   for (const name of ["htmx:sendError", "htmx:timeout", "htmx:responseError"]) {
     document.body.addEventListener(name, (e) => {
       const box = document.createElement("p");

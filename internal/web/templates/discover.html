@@ -1,32 +1,42 @@
 {{define "content"}}
 <h1>Discover</h1>
-<p class="lead">Find films and audio you may keep, and save them for offline use.</p>
+<p class="lead">Find audio and video for your offline library.</p>
 {{if .Problem}}<p class="note">{{.Problem}} You can search, but not download. <a href="/settings">Open Settings</a></p>{{end}}
 <form id="search" class="panel" hx-get="/search" hx-target="#results" hx-sync="this:replace">
   <div class="row">
-    <label class="grow">Keywords <input type="search" name="q" maxlength="200" placeholder="film noir, old time radio, gardening" autofocus></label>
+    <label class="grow">Keywords <input type="search" name="q" maxlength="200" placeholder="Film noir, old-time radio, gardening..." autofocus></label>
     <label>Type <select name="kind"><option value="">All media</option><option value="video">Video</option><option value="audio">Audio</option></select></label>
-    <button type="submit">Search</button>
+    <button type="submit"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg> Search</button>
   </div>
-  <fieldset class="checks"><legend>Sources</legend>
-    {{range .Providers}}<label title="{{.About}}"><input type="checkbox" name="provider" value="{{.ID}}" checked> {{.Name}}</label>{{end}}
-  </fieldset>
-  <label class="check"><input type="checkbox" name="downloadable" checked> Only show titles that can be downloaded</label>
-  <label class="check"><input type="checkbox" name="hidesaved"> Hide titles I already have files from</label>
-  <details><summary>More filters</summary>
-    <div class="row">
-      <label>Title contains <input name="title" maxlength="200"></label>
-      <label>Genre or subject <input name="genre" maxlength="200"></label>
+  <div class="options">
+    <fieldset class="checks"><legend>Sources</legend>
+      {{range .Providers}}<label title="{{.About}}"><input type="checkbox" name="provider" value="{{.ID}}" checked> {{.Name}}</label>{{end}}
+    </fieldset>
+    <div class="checks switches">
+      <label><input type="checkbox" role="switch" name="downloadable" checked> Only show downloadable titles</label>
+      <label><input type="checkbox" role="switch" name="hidesaved"> Hide titles I already have</label>
+    </div>
+  </div>
+  <details class="fold"><summary>More filters</summary>
+    <div class="filters">
+      <label class="third">Title contains <input name="title" maxlength="200"></label>
+      <label class="third">Genre or subject <input name="genre" maxlength="200"></label>
       <label>From year <input type="number" name="from" min="1000" max="9999"></label>
       <label>To year <input type="number" name="to" min="1000" max="9999"></label>
-      <label>Lowest rating <input type="number" name="rating" min="0" max="5" step="0.5"></label>
-      <label>Fewest reviews <input type="number" name="reviews" min="0"></label>
-      <label>Sort by <select name="sort"><option value="relevance">Relevance</option><option value="rating">Rating</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="popularity">Downloads at the source</option></select></label>
+      <label class="quarter">Minimum rating <input type="number" name="rating" min="0" max="5" step="0.5"></label>
+      <label class="quarter">Minimum reviews <input type="number" name="reviews" min="0"></label>
+      <label class="half">Sort by <select name="sort"><option value="relevance">Relevance</option><option value="rating">Rating</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="popularity">Downloads at the source</option></select></label>
     </div>
-    <label class="check"><input type="checkbox" name="unrated"> Include unrated titles, which cannot be checked against the rating and review filters</label>
-    <p class="meta">A title search can be used without keywords. Unless you choose another order, exact titles come first, then the most downloaded, where the source allows it.</p>
-    <ul class="meta">{{range .Providers}}<li><strong>{{.Name}}:</strong> {{if .HasRatings}}{{.RatingNote}}{{else}}No ratings or reviews.{{end}} Year: {{.YearNote}}</li>{{end}}</ul>
+    <div class="unrated"><label class="check"><input type="checkbox" name="unrated" aria-describedby="unrated-note"> Include unrated titles</label>
+      <span class="meta" id="unrated-note">Unrated titles cannot be checked against rating or review filters.</span></div>
   </details>
+  <div class="about-sources">
+    <details class="fold"><summary>About ratings and dates by source</summary>
+      <ul class="meta">{{range .Providers}}<li><strong>{{.Name}}:</strong> {{if .HasRatings}}{{.RatingNote}}{{else}}No ratings or reviews.{{end}} Year: {{.YearNote}}</li>{{end}}</ul>
+      <p class="meta">A title search can be used without keywords. Unless you choose another order, exact titles come first, then the most downloaded, where the source allows it.</p>
+    </details>
+    <button type="button" class="linklike" id="reset-filters">Reset filters</button>
+  </div>
 </form>
 <form id="picks" hx-post="/review" hx-target="#review-body">
   <div id="results" aria-live="polite"></div>

@@ -159,7 +159,7 @@ func (s *Server) searchProvider(w http.ResponseWriter, r *http.Request) {
 
 	if !result.Provider.HasRatings && (c.MinRating > 0 || c.MinReviews > 0) {
 		if !c.IncludeUnrated {
-			result.Note = "Not searched: this source has no ratings or reviews to compare with your filter. Turn on “Include unrated” to search it."
+			result.Note = "Not searched: this source has no ratings or reviews to compare with your filter. Turn on “Include unrated titles” to search it."
 			s.partial(w, r, "search-result", result)
 			return
 		}

@@ -66,7 +66,7 @@ Internet access is needed only to search and download; saved files and the downl
 ## What you will and won't find
 
 - For a film you know by name, use **More filters → Title contains**. Keywords also search descriptions and tags, which suits subjects like "film noir".
-- Many Internet Archive items have no license field. They are visible when you turn off "Only show titles that can be downloaded", but stay blocked.
+- Many Internet Archive items have no license field. They are visible when you turn off "Only show downloadable titles", but stay blocked.
 - Music is blocked, because sources do not state the rights to both composition and recording.
 - Few Library of Congress items qualify, because its usual rights statement is not specific to an item. See [docs/provider-capabilities.md](docs/provider-capabilities.md).
 
