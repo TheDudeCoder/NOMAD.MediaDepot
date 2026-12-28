@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 28 December 2026. Test versions up to 1.0.0-rc.15 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 28 December 2026. Test versions up to 1.0.0-rc.16 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
@@ -26,6 +26,7 @@ Last updated 28 December 2026. Test versions up to 1.0.0-rc.15 are published; 1.
 | Browser test in Edge against live sources, rc.10 and rc.11 | Pass: title search, marking and hiding saved titles, saved files cannot be chosen again, phone layout |
 | Password strength bar in Edge, Firefox and WebKit | Pass |
 | Redesigned pages in Edge, Firefox and WebKit, 280 to 1500 pixels wide | Pass: menu and filters; both themes in Edge; search, download and Library at phone sizes in Edge and WebKit |
+| Film player at six phone sizes and two computer sizes in Edge, Firefox and WebKit | Pass: the film and its buttons fit the screen; Back, Close and full screen work. Not tested on a real phone |
 | Search of the git history and published programs for personal data and secrets | None found on 27 December 2026 |
 | Container killed during a live download | Resumed at byte 1,785,368; checksums matched |
 
