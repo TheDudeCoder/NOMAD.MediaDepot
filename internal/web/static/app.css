@@ -19,11 +19,10 @@ a { color: var(--link); }
 :focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: .5rem; background: var(--panel); padding: .5rem; z-index: 5; }
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 2rem; padding: .75rem 1rem; padding-right: calc(1.25rem - (100vw - 100%)); background: #424420; } /* 100vw - 100% is the width of the scrollbar, if there is one, so that the menu stays in place */
+.top { display: grid; grid-template-columns: minmax(max-content, 1fr) auto 1fr; align-items: center; gap: .5rem 2rem; padding: .75rem 1rem; padding-right: calc(1.25rem - (100vw - 100%)); background: #424420; } /* 100vw - 100% is the width of the scrollbar, if there is one, so that the menu stays in place */
 .top a { color: #f7eedc; text-decoration: none; }
-.brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.25rem; letter-spacing: .04em; text-transform: uppercase; }
+.brand { display: flex; justify-self: start; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.25rem; letter-spacing: .04em; text-transform: uppercase; }
 nav { display: flex; gap: .25rem; }
-.top nav { margin-left: auto; }
 #menu { display: none; flex: none; align-items: center; justify-content: center; width: 2.75rem; margin: 0 0 0 auto; padding: 0; color: #f7eedc; background: none; border: 0; }
 #menu:hover { background: #5a5c3a; }
 .top nav a { padding: .5rem .3rem; margin: 0 .5rem; border-bottom: 2px solid transparent; }
@@ -173,7 +172,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   input[role=switch]::before { content: none; }
 }
 @media (max-width: 38rem) { /* the menu no longer fits beside the name, so a button opens it */
-  .top { position: relative; flex-wrap: nowrap; column-gap: .5rem; }
+  .top { position: relative; display: flex; column-gap: .5rem; }
   #menu { display: inline-flex; }
   .top nav { display: none; position: absolute; inset: 100% 0 auto; z-index: 3; flex-direction: column; gap: 0; padding: 0 0 .5rem; background: #424420; box-shadow: 0 .4rem .6rem rgb(0 0 0 / .3); }
   #menu[aria-expanded=true] + nav { display: flex; }
