@@ -94,7 +94,6 @@ button:hover { background: var(--accent-hover); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.quiet { color: var(--text); background: transparent; border-color: var(--soft); }
 button.quiet:hover { background: var(--bg); }
-button.danger { color: var(--no-text); border-color: var(--no-text); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
 .alert, .note, .notice { padding: .6rem .8rem; border-radius: .4rem; }
 .alert { background: var(--no); color: var(--no-text); }
@@ -145,13 +144,16 @@ details[open] > summary.track > .icon svg { transform: rotate(90deg); }
 .kind svg { vertical-align: -.2rem; }
 .icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; color: var(--soft); background: transparent; border: 0; border-radius: 50%; }
 .icon:hover { color: var(--text); background: var(--line); }
-button.icon:hover { color: var(--no-text); background: var(--no); }
+.icon.remove:hover { color: var(--no-text); background: var(--no); }
 .icon.play { color: #fff; background: var(--accent); }
 .icon.play:hover { background: var(--accent-hover); }
+#find button svg { display: block; }
+.job .actions { margin-left: -.7rem; } /* lines the icons up with the text */
 .player { position: fixed; inset: auto 0 0; z-index: 4; max-height: 90dvh; padding: .7rem 1rem; background: var(--panel); border-top: 2px solid var(--mark); }
 .player strong { overflow-wrap: anywhere; }
 .player video { display: block; width: 100%; max-width: 72rem; max-height: 65dvh; margin: .5rem auto 0; background: #000; }
 .player.audio video { height: 3.5rem; background: none; }
+.player #fullscreen { display: none; }
 .total { font-weight: 600; }
 .total.over { color: var(--no-text); }
 .confirm { margin: .8rem 0; }
@@ -190,6 +192,15 @@ dd { margin: 0; overflow-wrap: anywhere; }
   #results:not(:empty) { min-height: 100dvh; } /* room to scroll to them while they load */
   dl { grid-template-columns: 1fr; }
   .tray button { flex: 1 1 8rem; }
+}
+@media (max-width: 38rem), (max-height: 30rem) { /* on a phone, upright or sideways, a film fills the page; app.js has the same condition */
+  .player:not(.audio) { inset: 0 0 auto; display: flex; flex-direction: column; height: 100dvh; max-height: none; padding: .4rem .6rem; color: #fff; background: #000; border: 0; }
+  .player:not(.audio) .dialog-head { gap: .5rem; }
+  .player:not(.audio) strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player:not(.audio) .icon { color: #fff; background: none; }
+  .player:not(.audio) video { flex: 1; min-height: 0; max-width: none; max-height: none; margin: .4rem 0 0; }
+  .player:not(.audio) #fullscreen { display: inline-flex; }
+  body:has(.player:not(.audio, [hidden])) { overflow: hidden; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .busy { animation: pulse 1.4s ease-in-out infinite alternate; }

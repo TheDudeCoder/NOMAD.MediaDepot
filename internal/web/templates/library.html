@@ -7,7 +7,7 @@
   <label class="grow">Find in your library <input type="search" name="q" value="{{.Query}}" maxlength="200"></label>
   <label>Show <select name="kind"><option value="">Films and audio</option><option value="video"{{if eq .Kind "video"}} selected{{end}}>Films</option><option value="audio"{{if eq .Kind "audio"}} selected{{end}}>Audio</option></select></label>
   <label>Sort by <select name="sort"><option value="source"{{if eq .Sort "source"}} selected{{end}}>Source</option><option value="added"{{if eq .Sort "added"}} selected{{end}}>Recently added</option><option value="name"{{if eq .Sort "name"}} selected{{end}}>Name (A–Z)</option><option value="genre"{{if eq .Sort "genre"}} selected{{end}}>Genre</option><option value="creator"{{if eq .Sort "creator"}} selected{{end}}>Creator</option><option value="year"{{if eq .Sort "year"}} selected{{end}}>Year</option></select></label>
-  <button type="submit">Find</button>
+  <button type="submit" title="Find" aria-label="Find">{{template "find-icon"}}</button>
 </form>
 <p class="count">{{if .Query}}{{.Files}} {{if eq .Files 1}}file matches{{else}}files match{{end}} “{{.Query}}”{{if .Files}}, {{bytes .Size}}{{end}}{{else}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}, {{bytes .Size}}{{end}}{{if or .Query .Kind}} · <a href="/library?sort={{.Sort}}">Show all</a>{{end}}</p>
 {{else if not .Problem}}<p class="empty">Nothing here yet. Choose something on the <a href="/">Discover</a> page.</p>{{end}}
@@ -27,7 +27,7 @@
       {{end}}</div>
     </details>
       {{if $whole}}<div class="tools"><a class="icon" href="/library/zip?path={{.Path}}" title="Save all {{.All}} files to this device" aria-label="Save all {{.All}} files of {{.Name}} to this device">{{template "save-icon"}}</a>
-      {{if $remove}}<form hx-post="/library/remove" hx-confirm="Permanently delete all {{.All}} files of “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="icon" title="Delete all {{.All}} files" aria-label="Delete all {{.All}} files of {{.Name}}">{{template "trash-icon"}}</button></form>{{end}}</div>{{end}}</div>{{end}}{{end}}
+      {{if $remove}}<form hx-post="/library/remove" hx-confirm="Permanently delete all {{.All}} files of “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="icon remove" title="Delete all {{.All}} files" aria-label="Delete all {{.All}} files of {{.Name}}">{{template "trash-icon"}}</button></form>{{end}}</div>{{end}}</div>{{end}}{{end}}
   </div>
 </section>{{end}}
 {{if or .Previous .Next}}<nav class="actions" aria-label="Pages">
@@ -35,7 +35,7 @@
   {{if .Next}}<a href="/library?q={{.Query}}&amp;kind={{.Kind}}&amp;sort={{.Sort}}&amp;page={{.Next}}">Next</a>{{end}}
 </nav>{{end}}
 <section id="player" class="player" aria-label="Player" hidden>
-  <div class="dialog-head"><strong id="playing"></strong><button type="button" class="quiet" id="stop">Close</button></div>
+  <div class="dialog-head"><strong id="playing"></strong><button type="button" class="icon" id="fullscreen" title="Full screen" aria-label="Full screen">{{template "full-icon"}}</button><button type="button" class="icon" id="stop" title="Close" aria-label="Close player">{{template "close-icon"}}</button></div>
   <p id="play-error" class="alert" role="alert" hidden>Your browser cannot play this file. Save a copy to this device, or play it in Jellyfin.</p>
   <video id="screen" controls playsinline></video>
 </section>
@@ -56,7 +56,7 @@
 {{define "play"}}<a class="icon play" href="/library/file?path={{.Path}}" data-title="{{.Name}}" title="Play" aria-label="Play {{.Name}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>{{end}}
 
 {{define "actions"}}<a class="icon" href="/library/file?path={{.Path}}&amp;download=1" title="Save a copy to this device" aria-label="Save a copy of {{.Name}} to this device">{{template "save-icon"}}</a>
-      {{if .CanRemove}}<form hx-post="/library/remove" hx-confirm="Permanently delete “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="icon" title="Delete" aria-label="Delete {{.Name}}">{{template "trash-icon"}}</button></form>{{end}}{{end}}
+      {{if .CanRemove}}<form hx-post="/library/remove" hx-confirm="Permanently delete “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="icon remove" title="Delete" aria-label="Delete {{.Name}}">{{template "trash-icon"}}</button></form>{{end}}{{end}}
 
 {{define "save-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg>{{end}}
 

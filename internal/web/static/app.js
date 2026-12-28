@@ -23,6 +23,8 @@
   const player = $("player");
   if (player) {
     const screen = $("screen");
+    const fills = matchMedia("(max-width: 38rem), (max-height: 30rem)"); // as in app.css
+    const close = () => { screen.pause(); screen.removeAttribute("src"); screen.load(); player.hidden = true; };
     document.addEventListener("click", (e) => {
       const link = e.target.closest("a.play");
       if (!link || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
@@ -31,11 +33,19 @@
       $("play-error").hidden = true;
       player.classList.toggle("audio", !/\.(mp4|m4v|webm)$/i.test(new URL(link.href).searchParams.get("path")));
       player.hidden = false;
+      // A film that fills the page closes with the phone's Back button too.
+      if (fills.matches && !player.classList.contains("audio") && !history.state?.player) { history.pushState({ player: true }, ""); }
       screen.src = link.href;
       screen.play().catch(() => { /* the error event or the controls take over */ });
     });
     screen.addEventListener("error", () => { if (screen.hasAttribute("src")) { $("play-error").hidden = false; } });
-    $("stop").addEventListener("click", () => { screen.pause(); screen.removeAttribute("src"); screen.load(); player.hidden = true; });
+    $("stop").addEventListener("click", () => { close(); if (history.state?.player) { history.back(); } });
+    window.addEventListener("popstate", () => { if (fills.matches && !player.classList.contains("audio")) { close(); } });
+    // iPhones only have their own way to show a video full screen.
+    $("fullscreen").hidden = !screen.requestFullscreen && !screen.webkitEnterFullscreen;
+    $("fullscreen").addEventListener("click", () => {
+      if (screen.requestFullscreen) { screen.requestFullscreen().catch(() => { /* it already fills the page */ }); } else { screen.webkitEnterFullscreen(); }
+    });
   }
 
   // A rough estimate, only to inform: every password is accepted. Common words,

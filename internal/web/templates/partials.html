@@ -98,10 +98,10 @@
       {{if eq .State "completed"}}<p><a href="/library?q={{.FileName}}">Play in Library</a></p>{{end}}
       <p class="meta">{{.RightsLabel}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{if .LicenseURL}} · <a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a>{{end}}</p>
       <div class="actions">
-        {{if or (eq .State "active") (eq .State "queued")}}<button type="button" class="quiet" id="pause-{{.ID}}" hx-post="/downloads/{{.ID}}/pause" hx-target="#downloads" hx-swap="outerHTML">Pause</button>{{end}}
-        {{if eq .State "paused"}}<button type="button" class="quiet" id="resume-{{.ID}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">Resume</button>{{end}}
-        {{if or (eq .State "failed") (eq .State "canceled")}}<button type="button" class="quiet" id="retry-{{.ID}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">Retry</button>{{end}}
-        {{if .Unfinished}}<button type="button" class="quiet danger" id="cancel-{{.ID}}" hx-post="/downloads/{{.ID}}/cancel" hx-target="#downloads" hx-swap="outerHTML" hx-confirm="Cancel this download and delete its unfinished file?">Cancel</button>{{end}}
+        {{if or (eq .State "active") (eq .State "queued")}}<button type="button" class="icon" id="pause-{{.ID}}" title="Pause" aria-label="Pause {{.Title}}" hx-post="/downloads/{{.ID}}/pause" hx-target="#downloads" hx-swap="outerHTML">{{template "pause-icon"}}</button>{{end}}
+        {{if eq .State "paused"}}<button type="button" class="icon" id="resume-{{.ID}}" title="Resume" aria-label="Resume {{.Title}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">{{template "resume-icon"}}</button>{{end}}
+        {{if or (eq .State "failed") (eq .State "canceled")}}<button type="button" class="icon" id="retry-{{.ID}}" title="Retry" aria-label="Retry {{.Title}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">{{template "retry-icon"}}</button>{{end}}
+        {{if .Unfinished}}<button type="button" class="icon remove" id="cancel-{{.ID}}" title="Cancel" aria-label="Cancel {{.Title}}" hx-post="/downloads/{{.ID}}/cancel" hx-target="#downloads" hx-swap="outerHTML" hx-confirm="Cancel this download and delete its unfinished file?">{{template "close-icon"}}</button>{{end}}
       </div>
     </li>{{end}}
   </ul>
@@ -111,3 +111,10 @@
   </nav>{{end}}
 </div>
 {{end}}
+
+{{define "close-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>{{end}}
+{{define "full-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>{{end}}
+{{define "pause-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>{{end}}
+{{define "resume-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>{{end}}
+{{define "retry-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>{{end}}
+{{define "find-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3 20 20"/></svg>{{end}}
