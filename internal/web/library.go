@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 )
@@ -253,7 +254,7 @@ func (s *Server) savedZip(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err = cmp.Or(err, z.Close()); err != nil {
-		s.Log.Warn("Could not send a title as a ZIP file", "path", t.Path, "error", err)
+		s.Log.Warn("Could not send a title as a ZIP file", "event", event.ZIPFailed, "path", t.Path, "error", err)
 		panic(http.ErrAbortHandler) // so that the browser reports a failed download, not a finished one
 	}
 }
@@ -277,9 +278,9 @@ func (s *Server) addToZip(z *zip.Writer, rel string) error {
 func (s *Server) removeSaved(w http.ResponseWriter, r *http.Request) {
 	removed, err := s.Drive.RemoveSaved(r.FormValue("path"))
 	for _, rel := range removed {
-		s.Log.Info("Deleted from the library", "path", rel)
+		s.Log.Info("Deleted from the library", "event", event.Deleted, "path", rel)
 		if err := s.Store.ForgetCompleted(r.Context(), rel); err != nil {
-			s.Log.Warn("Could not remove a deleted file from the download list", "path", rel, "error", err)
+			s.Log.Warn("Could not remove a deleted file from the download list", "event", event.QueueError, "path", rel, "error", err)
 		}
 	}
 	if err != nil && !errors.Is(err, media.ErrNotSaved) { // otherwise it is gone already

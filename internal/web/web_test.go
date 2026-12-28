@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/config"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/discovery"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
@@ -838,4 +840,77 @@ func TestLibriVoxItemsAreArchiveItems(t *testing.T) {
 	if itemKey("librivox", "x") != itemKey("internet-archive", "x") || itemKey("library-of-congress", "x") == itemKey("internet-archive", "x") {
 		t.Error("items are not matched across the right sources")
 	}
+}
+
+type safeBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *safeBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *safeBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (s *site) logged() *safeBuffer {
+	log := &safeBuffer{}
+	s.web.Log = slog.New(slog.NewJSONHandler(log, nil))
+	return log
+}
+
+func TestScreenAndLogHaveTheSameCode(t *testing.T) {
+	s := newSite(t)
+	log := s.logged()
+	s.signIn()
+	for _, c := range []struct {
+		err error
+		id  string
+	}{
+		{&url.Error{Op: "Get", URL: "https://x.example", Err: errors.New("dial tcp: no such host")}, event.SourceUnreachable},
+		{&url.Error{Op: "Get", URL: "https://x.example", Err: context.DeadlineExceeded}, event.SourceTimeout},
+		{&provider.StatusError{Code: 503}, event.SourceTrouble},
+		{provider.Refusedf("The source answered with error 403."), event.SourceRefused},
+		{errors.New("surprise"), event.Unexpected},
+	} {
+		s.one.err = c.err
+		contains(t, s.get("/search/one?q=x&provider=one"), "("+c.id+")")
+		_, review := s.do("POST", "/review", url.Values{"pick": {"one|good"}}, "HX-Request", "true")
+		_, queued := s.do("POST", "/downloads", url.Values{"confirm": {"on"}, "file": {"one|good|a|b.mp4"}}, "HX-Request", "true")
+		contains(t, review, "("+c.id+")")
+		contains(t, queued, "("+c.id+")")
+		if n := strings.Count(log.String(), `"event":"`+c.id+`"`); n != 3 {
+			t.Errorf("%s logged %d times:\n%s", c.id, n, log)
+		}
+	}
+	contains(t, log.String(), "no such host", "surprise", `"item":"good"`)
+}
+
+func TestSignInsAreLoggedWithoutSecrets(t *testing.T) {
+	s := newSite(t)
+	log := s.logged()
+	s.do("POST", "/setup", url.Values{"secret": {"wrong-secret-1"}, "username": {"me"}, "password": {password}, "confirm": {password}})
+	s.signIn()
+	s.do("POST", "/login", url.Values{"username": {"me"}, "password": {password}})
+	for range 7 {
+		s.do("POST", "/login", url.Values{"username": {"me"}, "password": {"wrong-password-1"}})
+	}
+	contains(t, log.String(), event.AccountCreated, event.SignedIn, event.SignInFailed, event.SignInBlocked)
+	lacks(t, log.String(), secret, password, "wrong-secret-1", "wrong-password-1")
+}
+
+func TestCrashIsLoggedWithItsPlace(t *testing.T) {
+	s := newSite(t)
+	log := s.logged()
+	w := httptest.NewRecorder()
+	s.web.recoverPanics(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("oops") })).ServeHTTP(w, httptest.NewRequest("GET", "/x", nil))
+	contains(t, w.Body.String(), event.Crash)
+	lacks(t, w.Body.String(), "oops")
+	contains(t, log.String(), event.Crash, "oops", "web_test.go")
 }

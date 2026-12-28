@@ -1,0 +1,4 @@
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/TheDudeCoder/NOMAD.MediaDepot/security/advisories/new
+    about: Report it privately here, not in a public issue.

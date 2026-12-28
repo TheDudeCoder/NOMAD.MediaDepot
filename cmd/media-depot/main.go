@@ -22,6 +22,7 @@ import (
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/config"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/discovery"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider/archive"
@@ -86,7 +87,7 @@ func run() error {
 		return err
 	}
 	if cfg.NoLogin {
-		log.Warn("The login is off. Everyone who can reach this address can use Media Depot")
+		log.Warn("The login is off. Everyone who can reach this address can use Media Depot", "event", event.LoginOff)
 	}
 	id := cfg.DestinationID
 	if id == "" {
@@ -97,9 +98,7 @@ func run() error {
 		id = settings.DestinationID
 	}
 	drive := media.NewDrive(cfg.MediaDir, id)
-	if err := drive.Check(); err != nil {
-		log.Warn("Downloads are paused until the media drive is ready", "reason", err)
-	}
+	_ = drive.Check() // logs a problem
 
 	// Content sources, in display order. Add new ones here.
 	transport := provider.NewTransport()
@@ -129,7 +128,7 @@ func run() error {
 		return err
 	}
 	httpServer := &http.Server{
-		Handler: handler, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		Handler: handler, ErrorLog: slog.NewLogLogger(log.With("event", event.WebServer).Handler(), slog.LevelWarn),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute,
 		MaxHeaderBytes: 64 << 10,
 	}
@@ -137,13 +136,13 @@ func run() error {
 	workers.Go(func() { downloads.Run(ctx) })
 	served := make(chan error, 1)
 	go func() { served <- httpServer.Serve(listener) }()
-	log.Info("Media Depot is ready", "version", version, "address", listener.Addr().String())
+	log.Info("Media Depot is ready", "event", event.Ready, "version", version, "address", listener.Addr().String())
 
 	select {
 	case err = <-served:
 		stop()
 	case <-ctx.Done():
-		log.Info("Shutting down")
+		log.Info("Shutting down", "event", event.Stopping)
 		// Docker waits 10 seconds by default before killing the process.
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"path"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 )
 
@@ -111,17 +113,30 @@ func (d *Drive) readSource(rel string) (s source, ours bool, err error) {
 	if err != nil {
 		return s, false, err
 	}
-	return decodeSource(r)
+	return decodeSource(r, rel)
 }
 
-// decodeSource reads a source.json, reporting whether this application wrote it, and closes r.
-func decodeSource(r io.ReadCloser) (s source, ours bool, err error) {
+// damaged holds the information files that were logged as unreadable, so that each is logged once.
+var damaged sync.Map
+
+func logDamaged(rel string, err error) {
+	if _, logged := damaged.LoadOrStore(rel, true); !logged {
+		slog.Warn("An information file cannot be read, so its title is missing in the Library", "event", event.SourceFileDamaged, "path", rel, "error", err)
+	}
+}
+
+// decodeSource reads the source.json at rel, reporting whether this application wrote it, and closes r.
+func decodeSource(r io.ReadCloser, rel string) (s source, ours bool, err error) {
 	defer r.Close()
 	err = json.NewDecoder(io.LimitReader(r, 16<<20)).Decode(&s)
 	var syntax *json.SyntaxError
 	var kind *json.UnmarshalTypeError
 	if errors.As(err, &syntax) || errors.As(err, &kind) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		logDamaged(rel, err)
 		return source{}, false, nil // not written by us
+	}
+	if err == nil {
+		damaged.Delete(rel)
 	}
 	return s, s.Generator == generator, err
 }

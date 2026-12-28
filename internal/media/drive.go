@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 )
 
 const (
@@ -26,11 +29,20 @@ const (
 // Downloads pause on it. Its message is suitable for users.
 type UnavailableError struct {
 	Message string
+	Event   string
+	// Cause is what the system reported, for the log only.
+	Cause error
 	// Unrecognized means that the folder is there, but is not the chosen one.
 	Unrecognized bool
 }
 
-func (e *UnavailableError) Error() string { return e.Message }
+// Error describes the problem for the log. Show users only the message.
+func (e *UnavailableError) Error() string {
+	if e.Cause == nil {
+		return e.Message
+	}
+	return e.Message + " " + e.Cause.Error()
+}
 
 // Drive is the only access to the media folder. All paths are relative to it and
 // go through os.Root, so neither ".." nor symbolic links can lead outside.
@@ -40,6 +52,9 @@ type Drive struct {
 	// FreeSpace reports the bytes available in a folder. Tests replace it.
 	FreeSpace func(dir string) (int64, error)
 	publish   sync.Mutex
+
+	noted  sync.Mutex
+	status string // the event logged last, or empty while the drive is ready
 }
 
 // NewDrive returns the drive at dir, recognized by a marker file containing id.
@@ -62,7 +77,7 @@ func (d *Drive) SetID(id string) { d.id.Store(&id) }
 func (d *Drive) Claim() (string, error) {
 	root, err := os.OpenRoot(d.dir)
 	if err != nil {
-		return "", errNotOpen
+		return "", notOpen(err)
 	}
 	defer root.Close()
 	id, err := readMarker(root)
@@ -72,44 +87,71 @@ func (d *Drive) Claim() (string, error) {
 	id = rand.Text()
 	f, err := root.OpenFile(MarkerFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
-		return "", errNotWritable
+		return "", notWritable(err)
 	}
 	_, err = f.WriteString(id + "\n")
 	return id, errors.Join(err, f.Sync(), f.Close())
 }
 
-var (
-	errNotOpen     = &UnavailableError{Message: "The media folder cannot be opened. The drive may be disconnected."}
-	errNotWritable = &UnavailableError{Message: "The media folder is not writable by Media Depot. Check its ownership and permissions."}
-)
+func notOpen(cause error) *UnavailableError {
+	return &UnavailableError{Message: "The media folder cannot be opened. The drive may be disconnected.", Event: event.FolderNotOpen, Cause: cause}
+}
+
+func notWritable(cause error) *UnavailableError {
+	return &UnavailableError{Message: "The media folder is not writable by Media Depot. Check its ownership and permissions.", Event: event.FolderNotWritable, Cause: cause}
+}
 
 // open reopens the folder every time, so an unplugged or replaced drive is noticed.
 func (d *Drive) open() (*os.Root, error) {
 	root, err := os.OpenRoot(d.dir)
 	if err != nil {
-		return nil, errNotOpen
+		return nil, d.note(notOpen(err))
 	}
 	if err := d.checkMarker(root); err != nil {
 		root.Close()
-		return nil, err
+		return nil, d.note(err)
 	}
 	return root, nil
+}
+
+// note logs when the drive becomes unavailable, for another reason, or ready
+// again. It is checked all the time, so logging every check would bury the rest.
+func (d *Drive) note(err error) error {
+	status := ""
+	if err != nil {
+		status = event.DriveError
+		if unavailable, ok := errors.AsType[*UnavailableError](err); ok {
+			status = unavailable.Event
+		}
+	}
+	d.noted.Lock()
+	defer d.noted.Unlock()
+	if status == d.status {
+		return err
+	}
+	d.status = status
+	if err != nil {
+		slog.Warn("The media drive is not ready. Downloads wait for it", "event", status, "error", err)
+	} else {
+		slog.Info("The media drive is ready", "event", event.DriveReady)
+	}
+	return err
 }
 
 func (d *Drive) checkMarker(root *os.Root) error {
 	want := *d.id.Load()
 	if want == "" {
-		return &UnavailableError{Message: "The media folder has not been chosen yet. Choose it in Settings.", Unrecognized: true}
+		return &UnavailableError{Message: "The media folder has not been chosen yet. Choose it in Settings.", Event: event.FolderNotChosen, Unrecognized: true}
 	}
 	id, err := readMarker(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return &UnavailableError{Message: "The marker file " + MarkerFile + " was not found. The media drive may be disconnected.", Unrecognized: true}
+		return &UnavailableError{Message: "The marker file " + MarkerFile + " was not found. The media drive may be disconnected.", Event: event.WrongDrive, Unrecognized: true}
 	}
 	if err != nil {
 		return err
 	}
 	if id != want {
-		return &UnavailableError{Message: "The marker file " + MarkerFile + " does not match. This may be the wrong drive.", Unrecognized: true}
+		return &UnavailableError{Message: "The marker file " + MarkerFile + " does not match. This may be the wrong drive.", Event: event.WrongDrive, Unrecognized: true}
 	}
 	return nil
 }
@@ -121,15 +163,15 @@ func readMarker(root *os.Root) (string, error) {
 		return "", err
 	}
 	if err == nil && (!info.Mode().IsRegular() || info.Size() > 1024) {
-		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " is not valid. This may be the wrong drive."}
+		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " is not valid. This may be the wrong drive.", Event: event.MarkerUnreadable}
 	}
 	content, err := root.ReadFile(MarkerFile)
 	if err != nil {
-		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " cannot be read. Check the permissions of the media folder."}
+		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " cannot be read. Check the permissions of the media folder.", Event: event.MarkerUnreadable, Cause: err}
 	}
 	id := strings.TrimSpace(strings.TrimPrefix(string(content), "\ufeff"))
 	if id == "" {
-		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " is empty. Delete it, then choose the folder in Settings."}
+		return "", &UnavailableError{Message: "The marker file " + MarkerFile + " is empty. Delete it, then choose the folder in Settings.", Event: event.MarkerUnreadable}
 	}
 	return id, nil
 }
@@ -149,9 +191,9 @@ func (d *Drive) Check() error {
 		}
 	}
 	if err != nil {
-		return errNotWritable
+		return d.note(notWritable(err))
 	}
-	return nil
+	return d.note(nil)
 }
 
 // CheckFolder verifies that rel's top folder, such as Movies, is writable if it
@@ -168,7 +210,7 @@ func (d *Drive) CheckFolder(rel string) error {
 	}
 	probe := path.Join(top, ".media-depot-"+rand.Text())
 	if err := errors.Join(root.Mkdir(probe, 0o755), root.Remove(probe)); err != nil {
-		return &UnavailableError{Message: "Media Depot is not allowed to write to the " + top + " folder. Make user 1000 its owner, then resume."}
+		return &UnavailableError{Message: "Media Depot is not allowed to write to the " + top + " folder. Make user 1000 its owner, then resume.", Event: event.FolderNotWritable, Cause: err}
 	}
 	return nil
 }
@@ -177,7 +219,7 @@ func (d *Drive) CheckFolder(rel string) error {
 func (d *Drive) Free() (int64, error) {
 	n, err := d.FreeSpace(d.dir)
 	if err != nil {
-		return 0, &UnavailableError{Message: "The free space on the media drive could not be read."}
+		return 0, &UnavailableError{Message: "The free space on the media drive could not be read.", Event: event.SpaceUnknown, Cause: err}
 	}
 	return n, nil
 }
@@ -192,7 +234,10 @@ func (d *Drive) Require(need int64) error {
 		return err
 	}
 	if free < need {
-		return &UnavailableError{Message: "There is not enough free space on the media drive, counting the reserve set in Settings."}
+		return &UnavailableError{
+			Message: "There is not enough free space on the media drive, counting the reserve set in Settings.",
+			Event:   event.NoSpace, Cause: fmt.Errorf("%d bytes are free, %d are needed", free, need),
+		}
 	}
 	return nil
 }
@@ -341,7 +386,7 @@ func plainFolders(root *os.Root, dir string) error {
 			return err
 		}
 		if !info.IsDir() {
-			return &UnavailableError{Message: "Refused to follow a link inside the media folder (" + path.Base(current) + ")."}
+			return &UnavailableError{Message: "Refused to follow a link inside the media folder (" + path.Base(current) + ").", Event: event.LinkRefused}
 		}
 	}
 	return nil

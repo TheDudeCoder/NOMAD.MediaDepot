@@ -11,3 +11,4 @@ First version.
 - **Storage:** folders that Jellyfin understands, and protection against writing to a missing or wrong drive.
 - **Access:** one account with a login, which can be turned off for a trusted home network.
 - **Themes:** Day Ops and Night Ops.
+- **Troubleshooting:** error messages and log lines share codes, which the guide explains.

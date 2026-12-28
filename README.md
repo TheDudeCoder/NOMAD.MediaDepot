@@ -85,7 +85,7 @@ docker build -t media-depot:dev . && scripts/smoke-test.sh media-depot:dev
 
 To add a source, implement the `Provider` interface in [internal/provider/provider.go](internal/provider/provider.go) and add it to the list in [cmd/media-depot/main.go](cmd/media-depot/main.go).
 
-More: [operations](docs/operations.md) · [status and test results](docs/implementation-status.md) · [NOMAD compatibility](docs/NOMAD_INTEGRATION.md) · [changelog](CHANGELOG.md)
+More: [troubleshooting](docs/troubleshooting.md) · [operations](docs/operations.md) · [status and test results](docs/implementation-status.md) · [NOMAD compatibility](docs/NOMAD_INTEGRATION.md) · [changelog](CHANGELOG.md)
 
 ## License
 

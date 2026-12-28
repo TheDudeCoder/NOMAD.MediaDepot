@@ -1,16 +1,19 @@
 package media
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 )
 
@@ -441,4 +444,55 @@ func TestLibraryRefusesLinks(t *testing.T) {
 		t.Error(err)
 	}
 	read(t, filepath.Join(outside, "a.mp3"))
+}
+
+// logged collects the default log while the test runs. Such tests must not run in parallel.
+func logged(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	return &buf
+}
+
+func TestDriveProblemsAreLoggedOnceWithTheirCause(t *testing.T) {
+	log := logged(t)
+	d, dir := newDrive(t)
+	partials := filepath.Join(dir, partialDir)
+	write(t, partials, "a file where the folder belongs")
+	for range 3 {
+		if err := d.Check(); !unavailable(err) {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(log.String(), event.FolderNotWritable); n != 1 || !strings.Contains(log.String(), partialDir+":") {
+		t.Errorf("logged %d times:\n%s", n, log)
+	}
+	if err := os.Remove(partials); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := d.Check(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(log.String(), event.DriveReady); n != 1 {
+		t.Errorf("ready again logged %d times:\n%s", n, log)
+	}
+}
+
+func TestDamagedInformationFileIsLoggedOnce(t *testing.T) {
+	log := logged(t)
+	d, dir := newDrive(t)
+	write(t, filepath.Join(dir, "Movies/Damaged [x]/source.json"), `{"generator":"Media De`)
+	write(t, filepath.Join(dir, "Movies/Foreign [x]/source.json"), `{"generator":"Something else"}`)
+	for range 3 {
+		if titles, err := d.Library(); err != nil || len(titles) != 0 {
+			t.Fatal(titles, err)
+		}
+	}
+	if n := strings.Count(log.String(), event.SourceFileDamaged); n != 1 || !strings.Contains(log.String(), "Movies/Damaged [x]/source.json") || strings.Contains(log.String(), "Foreign") {
+		t.Errorf("logged %d times:\n%s", n, log)
+	}
 }

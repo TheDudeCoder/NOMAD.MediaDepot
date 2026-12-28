@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider/archive"
 )
@@ -104,7 +105,7 @@ func (p *Provider) Details(ctx context.Context, itemID string) (provider.Item, e
 	// The catalog adds names only. Rights and files stand without it, so an
 	// outage there does not block a download.
 	if err := p.enrich(ctx, &item, callNumber); err != nil {
-		slog.WarnContext(ctx, "LibriVox catalog unavailable, using Internet Archive names", "item", itemID, "error", err)
+		slog.WarnContext(ctx, "LibriVox catalog unavailable, using Internet Archive names", "event", event.NamesUnavailable, "item", itemID, "error", err)
 	}
 	return item, nil
 }

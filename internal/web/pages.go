@@ -11,6 +11,7 @@ import (
 
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/discovery"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider/archive"
@@ -169,8 +170,7 @@ func (s *Server) searchProvider(w http.ResponseWriter, r *http.Request) {
 	page, err := s.Discovery.Search(r.Context(), result.Provider.ID, c)
 	if err != nil {
 		if r.Context().Err() == nil {
-			s.Log.Warn("Search failed", "provider", result.Provider.ID, "error", err)
-			result.Error = s.userMessage(err)
+			result.Error = s.report(r, "Search failed", err, "provider", result.Provider.ID)
 			s.partial(w, r, "search-result", result)
 		}
 		return
@@ -260,7 +260,7 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 		item := reviewItem{Item: result.Item}
 		switch {
 		case result.Err != nil:
-			item.Title, item.Error = result.Ref.ItemID, s.userMessage(result.Err)
+			item.Title, item.Error = result.Ref.ItemID, s.report(r, "Could not read a title at its source", result.Err, "provider", result.Ref.ProviderID, "item", result.Ref.ItemID)
 		case !item.Rights.Eligible:
 			item.Error = item.Rights.Label + ": " + item.Rights.Reason
 		case len(result.Item.Files) == 0:
@@ -319,8 +319,14 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request) {
 
 	var batch []download.Selection
 	for _, result := range s.Discovery.Details(r.Context(), refs) {
-		if result.Err != nil || slices.Contains(settings.DisabledProviders, result.Ref.ProviderID) {
-			s.partial(w, r, "alert", "Nothing was queued. "+result.Ref.ItemID+": "+s.userMessage(errors.Join(result.Err, disabledIf(result.Err == nil))))
+		problem := ""
+		if result.Err != nil {
+			problem = s.report(r, "Could not read a title at its source", result.Err, "provider", result.Ref.ProviderID, "item", result.Ref.ItemID)
+		} else if slices.Contains(settings.DisabledProviders, result.Ref.ProviderID) {
+			problem = "This source is turned off in Settings."
+		}
+		if problem != "" {
+			s.partial(w, r, "alert", "Nothing was queued. "+result.Ref.ItemID+": "+problem)
 			return
 		}
 		for _, id := range files[result.Ref] {
@@ -334,17 +340,11 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request) {
 	}
 	added, err := s.Downloads.Enqueue(r.Context(), batch)
 	if err != nil {
-		s.partial(w, r, "alert", s.userMessage(err))
+		s.partial(w, r, "alert", s.report(r, "Nothing was queued", err))
 		return
 	}
+	s.Log.Info("Added to the queue", "event", event.Queued, "added", added, "skipped", len(batch)-added)
 	redirect(w, r, "/downloads?added="+strconv.Itoa(added)+"&skipped="+strconv.Itoa(len(batch)-added))
-}
-
-func disabledIf(disabled bool) error {
-	if disabled {
-		return provider.Refusedf("This source is turned off in Settings.")
-	}
-	return nil
 }
 
 type jobView struct {
@@ -443,10 +443,12 @@ func (s *Server) changeJob(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	s.Log.Info("Download changed by the user", "event", event.UserAction, "action", r.PathValue("action"), "job", r.PathValue("id"))
 	s.afterChange(w, r, action())
 }
 
 func (s *Server) resumeAll(w http.ResponseWriter, r *http.Request) {
+	s.Log.Info("Download changed by the user", "event", event.UserAction, "action", "resume-all")
 	s.afterChange(w, r, s.Downloads.ResumeAll(r.Context()))
 }
 
@@ -554,6 +556,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.Log.Info("Settings saved", "event", event.SettingsSaved)
 	redirect(w, r, "/settings?saved=settings")
 }
 
@@ -582,7 +585,7 @@ func (s *Server) chooseFolder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Drive.SetID(id)
-		s.Log.Info("Media folder chosen")
+		s.Log.Info("Media folder chosen", "event", event.FolderChosen)
 	}
 	if problem != "" {
 		s.showSettings(w, r, http.StatusUnprocessableEntity, settings, problem, "")
@@ -606,7 +609,7 @@ func (s *Server) resetAccount(w http.ResponseWriter, r *http.Request) {
 		s.showSettings(w, r, http.StatusUnprocessableEntity, settings, s.userMessage(err), "")
 		return
 	}
-	s.Log.Warn("The user name and password were reset while the login was off")
+	s.Log.Warn("The user name and password were reset while the login was off", "event", event.AccountReset)
 	redirect(w, r, "/settings?saved=account")
 }
 
@@ -618,6 +621,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		token, err = s.Auth.ChangePassword(r.Context(), ip, r.FormValue("current"), r.FormValue("password"))
 	}
 	if err != nil {
+		s.logRefusal(ip, err)
 		settings, loadErr := s.Store.Settings(r.Context())
 		if loadErr != nil {
 			s.fail(w, r, loadErr)
@@ -626,6 +630,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.showSettings(w, r, http.StatusUnprocessableEntity, settings, s.userMessage(err), "")
 		return
 	}
+	s.Log.Info("Password changed", "event", event.PasswordChanged, "ip", ip)
 	s.startSession(w, r, token)
 	redirect(w, r, "/settings?saved=password")
 }

@@ -123,9 +123,10 @@ func readTitle(root *os.Root, dir string) (Title, source, error) {
 	}
 	r, err := root.Open(sourceName)
 	if err != nil {
+		logDamaged(sourceName, err)
 		return Title{}, source{}, ErrNotSaved
 	}
-	s, ours, err := decodeSource(r)
+	s, ours, err := decodeSource(r, sourceName)
 	if err != nil || !ours {
 		return Title{}, source{}, errors.Join(err, ErrNotSaved)
 	}

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
@@ -75,9 +76,9 @@ func (m *Manager) provider(id string) provider.Provider {
 // save their state.
 func (m *Manager) Run(ctx context.Context) {
 	if n, err := m.store.RecoverInterrupted(ctx); err != nil {
-		m.log.Error("Could not recover interrupted downloads", "error", err)
+		m.log.Error("Could not recover interrupted downloads", "event", event.QueueError, "error", err)
 	} else if n > 0 {
-		m.log.Warn("Paused interrupted downloads", "count", n)
+		m.log.Warn("Paused interrupted downloads", "event", event.DownloadInterrupted, "count", n)
 	}
 	var workers sync.WaitGroup
 	defer workers.Wait()
@@ -85,7 +86,7 @@ func (m *Manager) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if err := m.startQueued(ctx, &workers); err != nil && ctx.Err() == nil {
-			m.log.Error("Could not read the download queue", "error", err)
+			m.log.Error("Could not read the download queue", "event", event.QueueError, "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -113,8 +114,7 @@ func (m *Manager) startQueued(ctx context.Context, workers *sync.WaitGroup) erro
 		return err
 	}
 	// While the drive is missing, queued jobs wait and start by themselves when it returns.
-	if err := m.drive.Check(); err != nil {
-		m.log.Warn("Queue is waiting for the media drive", "reason", err)
+	if m.drive.Check() != nil { // logs the reason
 		return nil
 	}
 	for {

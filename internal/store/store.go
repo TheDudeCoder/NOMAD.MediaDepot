@@ -17,6 +17,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // SQLite driver, pure Go
+
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 )
 
 //go:embed migrations/*.sql
@@ -105,7 +107,7 @@ func (s *Store) migrate(ctx context.Context, dir string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", names[i], err)
 		}
-		slog.Info("Applied database migration", "file", names[i])
+		slog.Info("Applied database migration", "event", event.Migrated, "file", names[i])
 	}
 	return nil
 }

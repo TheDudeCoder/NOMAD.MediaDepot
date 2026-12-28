@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 )
 
 const (
@@ -36,6 +39,11 @@ func (e *RefusedError) Error() string { return e.Message }
 func Refusedf(format string, args ...any) error {
 	return &RefusedError{Message: fmt.Sprintf(format, args...)}
 }
+
+// StatusError is an answer that says the source has trouble. Trying again later can help.
+type StatusError struct{ Code int }
+
+func (e *StatusError) Error() string { return fmt.Sprintf("source answered %d", e.Code) }
 
 // Client is a provider's only access to the internet. It enforces HTTPS, the
 // provider's domains on every redirect hop, public destination addresses,
@@ -158,6 +166,7 @@ func (c *Client) Metadata(ctx context.Context, rawURL string) ([]byte, error) {
 		if _, refused := errors.AsType[*RefusedError](err); refused || errors.Is(err, ErrNotFound) || attempt == metadataAttempts || ctx.Err() != nil {
 			return nil, err
 		}
+		slog.WarnContext(ctx, "A source did not answer, trying again", "event", event.SourceRetry, "attempt", attempt, "error", err)
 		if err := Sleep(ctx, Backoff(c.RetryBase, attempt, retryAfter)); err != nil {
 			return nil, err
 		}
@@ -178,7 +187,7 @@ func (c *Client) metadataOnce(ctx context.Context, rawURL string) (body []byte, 
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, "", ErrNotFound
 	case IsTransient(resp.StatusCode):
-		return nil, resp.Header.Get("Retry-After"), fmt.Errorf("source answered %d", resp.StatusCode)
+		return nil, resp.Header.Get("Retry-After"), &StatusError{resp.StatusCode}
 	default:
 		return nil, "", Refusedf("The source answered with error %d.", resp.StatusCode)
 	}

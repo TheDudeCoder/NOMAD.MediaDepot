@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/config"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/discovery"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/download"
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
@@ -168,7 +170,7 @@ func (s *Server) partial(w http.ResponseWriter, r *http.Request, block string, d
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page, block string, data any) {
 	var buf bytes.Buffer
 	if err := s.pages[page].ExecuteTemplate(&buf, block, data); err != nil {
-		s.Log.ErrorContext(r.Context(), "Could not render a page", "page", page, "block", block, "error", err)
+		s.Log.ErrorContext(r.Context(), "Could not render a page", "event", event.Unexpected, "page", page, "block", block, "error", err)
 		http.Error(w, "Something went wrong.", http.StatusInternalServerError)
 		return
 	}
@@ -183,12 +185,16 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() != nil {
 		return // the browser went away
 	}
-	s.Log.Error("Request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	s.Log.Error("Request failed", "event", event.Unexpected, "method", r.Method, "path", r.URL.Path, "error", err)
+	s.showFailure(w, r, event.Unexpected)
+}
+
+func (s *Server) showFailure(w http.ResponseWriter, r *http.Request, id string) {
 	if isHTMX(r) {
-		s.partial(w, r, "alert", "Something went wrong. The application log has details.")
+		s.partial(w, r, "alert", event.Show(unexpectedMessage, id))
 		return
 	}
-	s.page(w, r, http.StatusInternalServerError, "error", "Something went wrong", nil)
+	s.page(w, r, http.StatusInternalServerError, "error", "Something went wrong", id)
 }
 
 func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
@@ -284,7 +290,8 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 				if v == http.ErrAbortHandler { // breaks off an answer that has started
 					panic(v)
 				}
-				s.fail(w, r, fmt.Errorf("panic: %v", v))
+				s.Log.Error("The program hit an error it did not expect", "event", event.Crash, "method", r.Method, "path", r.URL.Path, "error", fmt.Sprint(v), "stack", string(debug.Stack()))
+				s.showFailure(w, r, event.Crash)
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -301,7 +308,11 @@ func cacheFor(d time.Duration, next http.Handler) http.Handler {
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	if s.Store.Ping(ctx) != nil || s.Drive.Check() != nil {
+	err := s.Store.Ping(ctx)
+	if err != nil {
+		s.Log.Error("The database does not answer", "event", event.Unexpected, "error", err)
+	}
+	if err != nil || s.Drive.Check() != nil {
 		http.Error(w, "not ready", http.StatusServiceUnavailable)
 		return
 	}
@@ -365,10 +376,11 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 		token, err = s.Auth.SetUp(r.Context(), ip, r.FormValue("secret"), name, r.FormValue("password"))
 	}
 	if err != nil {
+		s.logRefusal(ip, err)
 		s.page(w, r, http.StatusUnprocessableEntity, "setup", "Set up", loginData{s.userMessage(err), name, s.Auth.NeedsSecret()})
 		return
 	}
-	s.Log.Info("Administrator account created", "ip", ip)
+	s.Log.Info("Administrator account created", "event", event.AccountCreated, "ip", ip)
 	s.startSession(w, r, token)
 	if s.Drive.Check() != nil {
 		redirect(w, r, "/settings")
@@ -392,12 +404,23 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	name := r.FormValue("username")
 	token, err := s.Auth.Login(r.Context(), ip, name, r.FormValue("password"))
 	if err != nil {
-		s.Log.Warn("Sign-in failed", "ip", ip)
+		s.logRefusal(ip, err)
 		s.page(w, r, http.StatusUnauthorized, "login", "Sign in", loginData{Error: s.userMessage(err), UserName: name})
 		return
 	}
+	s.Log.Info("Signed in", "event", event.SignedIn, "ip", ip)
 	s.startSession(w, r, token)
 	redirect(w, r, "/")
+}
+
+// logRefusal records a wrong password or setup secret, never what was entered.
+func (s *Server) logRefusal(ip netip.Addr, err error) {
+	switch {
+	case errors.Is(err, auth.ErrThrottled):
+		s.Log.Warn("Sign-in blocked after too many failed attempts", "event", event.SignInBlocked, "ip", ip)
+	case errors.Is(err, auth.ErrWrongLogin), errors.Is(err, auth.ErrWrongSecret):
+		s.Log.Warn("Sign-in failed", "event", event.SignInFailed, "ip", ip, "reason", err)
+	}
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -411,32 +434,58 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/login")
 }
 
-// userMessage returns text that is safe and useful to show, logging anything unexpected.
-func (s *Server) userMessage(err error) string {
+const unexpectedMessage = "Something went wrong. The application log has details."
+
+// explain returns text that is safe and useful to show, and the event it
+// belongs to. The event is empty if the user only has to enter something else.
+func explain(err error) (message, id string) {
 	for _, known := range []error{auth.ErrWrongSecret, auth.ErrWrongLogin, auth.ErrThrottled, auth.ErrBadPassword, auth.ErrBadUserName, auth.ErrAlreadySetUp, errPasswordMismatch} {
 		if errors.Is(err, known) {
-			return known.Error()
+			return known.Error(), ""
 		}
 	}
 	var refused *provider.RefusedError
 	var unavailable *media.UnavailableError
 	var rejected *download.RejectedError
-	switch {
-	case errors.As(err, &refused), errors.As(err, &unavailable), errors.As(err, &rejected):
-		return err.Error()
-	case errors.Is(err, provider.ErrNotFound):
-		return "Not found at the source."
-	case errors.Is(err, media.ErrNotSaved):
-		return "This file is no longer in the library."
-	case errors.Is(err, context.DeadlineExceeded):
-		return "The source took too long to answer. Try again."
-	}
+	var status *provider.StatusError
 	var network *url.Error
-	if errors.As(err, &network) {
-		return "The source could not be reached. Check the internet connection, then try again."
+	switch {
+	case errors.As(err, &refused):
+		return refused.Message, event.SourceRefused
+	case errors.As(err, &unavailable):
+		return unavailable.Message, unavailable.Event
+	case errors.As(err, &rejected):
+		return rejected.Message, event.NotQueued
+	case errors.Is(err, provider.ErrNotFound):
+		return "Not found at the source.", event.SourceNotFound
+	case errors.Is(err, media.ErrNotSaved):
+		return "This file is no longer in the library.", ""
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The source took too long to answer. Try again.", event.SourceTimeout
+	case errors.As(err, &status):
+		return fmt.Sprintf("The source has a problem of its own (error %d). Try again later.", status.Code), event.SourceTrouble
+	case errors.As(err, &network):
+		return "The source could not be reached. Check the internet connection, then try again.", event.SourceUnreachable
 	}
-	s.Log.Error("Unexpected error", "error", err)
-	return "Something went wrong. The application log has details."
+	return unexpectedMessage, event.Unexpected
+}
+
+// userMessage returns the text to show, logging anything unexpected. The drive logs its own problems.
+func (s *Server) userMessage(err error) string {
+	message, id := explain(err)
+	if id == event.Unexpected {
+		s.Log.Error("Unexpected error", "event", id, "error", err)
+	}
+	return event.Show(message, id)
+}
+
+// report logs that something failed and why, and returns the text to show.
+func (s *Server) report(r *http.Request, what string, err error, args ...any) string {
+	message, id := explain(err)
+	if r.Context().Err() == nil { // otherwise the browser went away
+		s.Log.Warn(what, append([]any{"event", id, "error", err}, args...)...)
+	}
+	return event.Show(message, id)
 }
 
 func formatBytes(n int64) string {

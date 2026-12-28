@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/event"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/media"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/provider"
 	"github.com/TheDudeCoder/NOMAD.MediaDepot/internal/store"
@@ -41,7 +42,7 @@ func (m *Manager) work(ctx context.Context, job store.Job, settings store.Settin
 	log := m.log.With("job", job.ID, "provider", job.ProviderID, "item", job.ItemID)
 	limited, cancel := context.WithTimeoutCause(ctx, maxDuration, errTooLong)
 	defer cancel()
-	log.Info("Download started", "path", job.RelPath, "resume_at", job.Received)
+	log.Info("Download started", "event", event.DownloadStarted, "path", job.RelPath, "resume_at", job.Received)
 	err := m.download(limited, &job, settings)
 
 	m.mu.Lock()
@@ -52,31 +53,37 @@ func (m *Manager) work(ctx context.Context, job store.Job, settings store.Settin
 	var unavailable *media.UnavailableError
 	var network *networkError
 	var pathErr *fs.PathError
+	id := event.Unexpected
 	switch {
 	case err == nil:
 		job.State, job.Message, job.CompletedAt = store.Completed, "", time.Now()
-		log.Info("Download completed", "path", job.RelPath, "bytes", job.Received)
+		log.Info("Download completed", "event", event.DownloadCompleted, "path", job.RelPath, "bytes", job.Received)
 	case ctx.Err() != nil && stopAs != "":
-		job.State, job.Message = stopAs, ""
+		id, job.State, job.Message = event.DownloadStopped, stopAs, ""
 	case ctx.Err() != nil:
-		job.State, job.Message = store.Paused, store.InterruptedMessage
+		id, job.State, job.Message = event.DownloadInterrupted, store.Paused, store.InterruptedMessage
 	case context.Cause(limited) == errTooLong:
-		job.State, job.Message = store.Failed, "The download took longer than 24 hours."
+		id, job.State, job.Message = event.DownloadTooLong, store.Failed, "The download took longer than 24 hours."
 	case errors.As(err, &refused):
-		job.State, job.Message = store.Failed, refused.Message
+		id, job.State, job.Message = event.DownloadRefused, store.Failed, refused.Message
 	case errors.Is(err, provider.ErrNotFound):
-		job.State, job.Message = store.Failed, "The source no longer has this title."
+		id, job.State, job.Message = event.SourceNotFound, store.Failed, "The source no longer has this title."
 	case errors.As(err, &unavailable):
-		job.State, job.Message = store.Paused, unavailable.Message
+		id, job.State, job.Message = unavailable.Event, store.Paused, unavailable.Message
 	case errors.As(err, &network):
-		job.State, job.Message = store.Failed, "The source could not be reached. Check the internet connection, then retry."
+		id, job.State, job.Message = event.SourceUnreachable, store.Failed, "The source could not be reached. Check the internet connection, then retry."
 	case errors.As(err, &pathErr) || errors.Is(err, fs.ErrExist):
-		job.State, job.Message = store.Paused, "The media drive reported an error. Check that it is connected and not full, then resume."
+		id, job.State, job.Message = event.DriveError, store.Paused, "The media drive reported an error. Check that it is connected and not full, then resume."
 	default:
 		job.State, job.Message = store.Failed, "Something unexpected went wrong. The application log has details."
 	}
-	if err != nil {
-		log.Warn("Download stopped", "state", job.State, "error", err)
+	switch {
+	case err == nil:
+	case ctx.Err() != nil: // by the user or a restart, which is no problem
+		log.Info("Download stopped", "event", id, "state", job.State)
+	default:
+		job.Message = event.Show(job.Message, id)
+		log.Warn("Download stopped by a problem", "event", id, "state", job.State, "error", err)
 	}
 	if job.State == store.Canceled {
 		m.discard(&job)
@@ -88,7 +95,7 @@ func (m *Manager) work(ctx context.Context, job store.Job, settings store.Settin
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.store.SaveJob(saveCtx, job); err != nil {
-		log.Error("Could not save the download's result; it will be recovered at the next start", "error", err)
+		log.Error("Could not save the download's result; it will be recovered at the next start", "event", event.QueueError, "error", err)
 	}
 	delete(m.running, job.ID)
 }
@@ -96,7 +103,7 @@ func (m *Manager) work(ctx context.Context, job store.Job, settings store.Settin
 // discard deletes a job's partial file and forgets its progress.
 func (m *Manager) discard(job *store.Job) {
 	if err := m.drive.RemovePartial(job.ID); err != nil {
-		m.log.Warn("Could not delete a partial file", "job", job.ID, "error", err)
+		m.log.Warn("Could not delete a partial file", "event", event.PartialNotDeleted, "job", job.ID, "error", err)
 	}
 	job.Received, job.ETag, job.LastModified = 0, "", ""
 }
@@ -254,7 +261,7 @@ func (t *transfer) runWithRetries(ctx context.Context) error {
 		if attempt >= maxAttempts {
 			return err
 		}
-		t.m.log.Warn("Transfer interrupted, trying again", "job", t.job.ID, "attempt", attempt, "error", err)
+		t.m.log.Warn("Transfer interrupted, trying again", "event", event.TransferRetry, "job", t.job.ID, "attempt", attempt, "error", err)
 		if err := provider.Sleep(ctx, provider.Backoff(t.m.RetryBase, attempt, network.retryAfter)); err != nil {
 			return err
 		}

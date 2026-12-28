@@ -48,7 +48,7 @@ Media Depot never overwrites finished media and deletes it only when you choose 
 
 - `/health/live` says whether the app runs. Docker's health check uses it.
 - `/health/ready` returns 503 when the database or media drive is unavailable. Use it for monitoring.
-- Logs are JSON on standard output, with a `job` ID on download messages. If the app cannot start, the reason is plain text on standard error. The Compose file limits them to 30 MB; elsewhere, set limits in Docker's `daemon.json`.
+- Logs are JSON on standard output, with an `event` code on every line and a `job` ID on download messages. [Troubleshooting](troubleshooting.md) explains the codes. If the app cannot start, the reason is plain text on standard error. The Compose file limits them to 30 MB; elsewhere, set limits in Docker's `daemon.json`.
 
 ## Resource use
 
