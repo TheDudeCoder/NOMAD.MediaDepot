@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 27 December 2026. Test versions up to 1.0.0-rc.13 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 28 December 2026. Test versions up to 1.0.0-rc.14 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
@@ -24,6 +24,8 @@ Last updated 27 December 2026. Test versions up to 1.0.0-rc.13 are published; 1.
 | Browser test in Chromium against live sources | Pass: setup, search, review, download, phone layout |
 | Browser test in Edge with sample files | Pass: library search, details, deleting, phone layout; a film and audio played and skipped ahead |
 | Browser test in Edge against live sources, rc.10 and rc.11 | Pass: title search, marking and hiding saved titles, saved files cannot be chosen again, phone layout |
+| Password strength bar in Edge, Firefox and WebKit | Pass |
+| Redesigned pages in Edge, Firefox and WebKit, 280 to 1500 pixels wide | Pass: menu and filters; both themes in Edge; search, download and Library at phone sizes in Edge and WebKit |
 | Search of the git history and published programs for personal data and secrets | None found on 27 December 2026 |
 | Container killed during a live download | Resumed at byte 1,785,368; checksums matched |
 
@@ -33,6 +35,7 @@ The browser tests were run by hand and are not part of CI.
 
 - The remaining checks on a real NOMAD, following [NOMAD_INTEGRATION.md](NOMAD_INTEGRATION.md#finishing-the-test-on-a-nomad-system)
 - Jellyfin scanning and playing saved films, and playback on a real NOMAD; saved audio was found and streamed by Jellyfin 10.11.11 on a PC
+- Playing saved files on an iPhone; the WebKit test browser on Windows could not play an MP3
 - Physically unplugging a drive; tests simulate it by removing the marker file
 - Low-powered hardware, such as a Raspberry Pi
 - A live Library of Congress download; its files were tested with fixtures only

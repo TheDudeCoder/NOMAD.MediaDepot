@@ -34,7 +34,7 @@ Media, settings and history are kept. Do this without a long break: while the lo
 
 | Event | Result |
 |---|---|
-| Connection lost | Retried up to four times, continuing where it stopped, then marked failed |
+| Connection lost | Tried up to four times in a row, continuing where it stopped, then marked failed. The count starts over whenever more data arrives. |
 | Restart or power cut | Paused; choose **Resume all** |
 | Drive missing or full | Running downloads pause. Waiting ones start when the drive is back. |
 | Source changed the file | Starts over |
@@ -48,7 +48,7 @@ Media Depot never overwrites finished media and deletes it only when you choose 
 
 - `/health/live` says whether the app runs. Docker's health check uses it.
 - `/health/ready` returns 503 when the database or media drive is unavailable. Use it for monitoring.
-- Logs are JSON on standard output, with a `job` ID on download messages. The Compose file limits them to 30 MB; elsewhere, set limits in Docker's `daemon.json`.
+- Logs are JSON on standard output, with a `job` ID on download messages. If the app cannot start, the reason is plain text on standard error. The Compose file limits them to 30 MB; elsewhere, set limits in Docker's `daemon.json`.
 
 ## Resource use
 
