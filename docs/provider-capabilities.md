@@ -33,7 +33,7 @@ Rights are checked in search results, when you review a selection, and again fro
 
 - **Wrong labels exist.** A test search for public-domain film noir returned *Laura* (1944), whose copyright was renewed, and a 1995 film marked CC0. Public-domain claims for works dated 1964 or later get a warning. Older wrong claims cannot be detected.
 - **Unlicensed items.** In sample searches, 1,691 items were tagged film noir and 270 had a license; for old-time radio it was 2,171 of 7,584.
-- **Relevance.** The Archive's own order is poor: a search for "Impact" did not show the 1949 film among the first 24 results. A title search is therefore ordered by downloads, with exact titles first on each page, unless another order is chosen.
+- **Relevance.** The Archive's own order is poor: a search for "Impact" did not show the 1949 movie among the first 24 results. A title search is therefore ordered by downloads, with exact titles first on each page, unless another order is chosen.
 - **LibriVox search.** LibriVox's own title search matches only the start of a title, and its genre search returned a server error. That is why the Archive's index is used. If the LibriVox catalog is down, chapter and reader names fall back to the Archive's.
 - **Library of Congress.** Its usual text says it is "not aware" of restrictions for the "vast majority" of a collection, and that assessment is the user's responsibility. This is stored but not accepted as permission. One live search for "agriculture" checked 48 items and offered 1. Searches can take 20 seconds.
 - **Paging.** The Archive stops at 10,000 results. Counts are the source's own, and sorting applies per source, not across sources.

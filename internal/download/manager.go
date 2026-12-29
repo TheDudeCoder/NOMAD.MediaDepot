@@ -34,6 +34,7 @@ type running struct {
 	cancel context.CancelFunc
 	// stopAs is the state the user asked for, or empty.
 	stopAs   store.State
+	job      store.Job // as it was when it started
 	progress Progress
 }
 
@@ -133,7 +134,7 @@ func (m *Manager) startQueued(ctx context.Context, workers *sync.WaitGroup) erro
 			return err
 		}
 		jobCtx, cancel := context.WithCancel(ctx)
-		m.running[job.ID] = &running{cancel: cancel, progress: Progress{Received: job.Received, Total: job.Expected}}
+		m.running[job.ID] = &running{cancel: cancel, job: job, progress: Progress{Received: job.Received, Total: job.Expected}}
 		m.mu.Unlock()
 
 		workers.Go(func() {
@@ -153,6 +154,21 @@ func (m *Manager) Progress(id string) (Progress, bool) {
 		return Progress{}, false
 	}
 	return r.progress, true
+}
+
+// TitleProgress adds up the live progress of an item's running jobs.
+func (m *Manager) TitleProgress(scope store.Scope) Progress {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var sum Progress
+	for _, r := range m.running {
+		if scope.Has(r.job) {
+			sum.Received += r.progress.Received
+			sum.Total += r.progress.Total
+			sum.BytesPerSecond += r.progress.BytesPerSecond
+		}
+	}
+	return sum
 }
 
 func (m *Manager) report(id string, p Progress) {
@@ -213,9 +229,53 @@ func (m *Manager) Resume(ctx context.Context, id string) error {
 	return err
 }
 
-// ResumeAll queues every paused job again.
-func (m *Manager) ResumeAll(ctx context.Context) error {
-	err := m.store.ResumeAll(ctx)
+// PauseAll stops the queued and running jobs in the scope, keeping their partial files.
+func (m *Manager) PauseAll(ctx context.Context, scope store.Scope) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stopAll(ctx, scope, store.Paused, store.Queued)
+}
+
+// CancelAll stops the unfinished jobs in the scope and deletes their partial files.
+func (m *Manager) CancelAll(ctx context.Context, scope store.Scope) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	jobs, err := m.store.Jobs(ctx, scope, -1)
+	if err != nil {
+		return err
+	}
+	if err := m.stopAll(ctx, scope, store.Canceled, store.Queued, store.Paused, store.Failed); err != nil {
+		return err
+	}
+	for _, job := range jobs {
+		if job.State != store.Queued && job.State != store.Paused && job.State != store.Failed {
+			continue // running jobs clean up when they stop
+		}
+		if err := m.drive.RemovePartial(job.ID); err != nil {
+			m.log.Warn("Could not delete partial files", "event", event.PartialNotDeleted, "item", scope.ItemID, "error", err)
+			break // most likely the drive is gone, so the others would fail too
+		}
+	}
+	return nil
+}
+
+// stopAll needs the lock, so that no job in the scope starts in between.
+func (m *Manager) stopAll(ctx context.Context, scope store.Scope, to store.State, from ...store.State) error {
+	if err := m.store.MoveAll(ctx, scope, to, from...); err != nil {
+		return err
+	}
+	for _, r := range m.running {
+		if scope.Has(r.job) {
+			r.stopAs = to
+			r.cancel()
+		}
+	}
+	return nil
+}
+
+// ResumeAll queues the jobs in the scope that are in one of the from states again.
+func (m *Manager) ResumeAll(ctx context.Context, scope store.Scope, from ...store.State) error {
+	err := m.store.MoveAll(ctx, scope, store.Queued, from...)
 	m.notify()
 	return err
 }

@@ -152,13 +152,13 @@ func TestTransitions(t *testing.T) {
 	if ok, _ := s.Move(ctx, "1", Canceled, Queued); !ok {
 		t.Error("could not cancel")
 	}
-	if err := errors.Join(s.ResumeAll(ctx), s.ClearFinished(ctx)); err != nil {
+	if err := errors.Join(s.MoveAll(ctx, Scope{}, Queued, Paused), s.ClearFinished(ctx)); err != nil {
 		t.Fatal(err)
 	}
-	if counts, _ := s.CountJobs(ctx); counts[Queued] != 2 || len(counts) != 1 {
+	if counts, _ := s.CountJobs(ctx); counts[Queued] != 2 || counts[Canceled] != 1 { // kept while other files of the item are unfinished
 		t.Errorf("%v", counts)
 	}
-	if jobs, err := s.Jobs(ctx, 1, 1); err != nil || len(jobs) != 1 || jobs[0].ID != "2" {
+	if jobs, err := s.Jobs(ctx, Scope{}, 1); err != nil || len(jobs) != 1 || jobs[0].ID != "0" {
 		t.Errorf("%+v, %v", jobs, err)
 	}
 	if _, err := s.Job(ctx, "nope"); !errors.Is(err, ErrNoRecord) {
@@ -253,5 +253,49 @@ func TestDatabaseIsPrivate(t *testing.T) {
 	}
 	if err := s.Backup(t.Context(), copied); err == nil {
 		t.Error("a backup was overwritten")
+	}
+}
+
+func TestTitles(t *testing.T) {
+	s, ctx := open(t, t.TempDir()), t.Context()
+	add := func(item, id string, state State, message string) {
+		t.Helper()
+		j := Job{ID: id, ProviderID: "p", ItemID: item, FileID: id, Canonical: id, Title: "Title " + item, Kind: "audio", RelPath: id, Expected: 100}
+		_, err := s.AddJob(ctx, j)
+		j.State, j.Message = state, message
+		if state == Completed {
+			j.Received, j.CompletedAt = 100, time.Unix(5000, 0)
+		}
+		if err := errors.Join(err, s.SaveJob(ctx, j)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("done", "d1", Completed, "")
+	add("done", "d2", Canceled, "")
+	add("busy", "b1", Completed, "")
+	add("busy", "b2", Failed, "why")
+	add("busy", "b3", Paused, "other")
+	add("busy", "b4", Canceled, "")
+	add("next", "n1", Queued, "")
+
+	open, err := s.Titles(ctx, false, 10, 0)
+	if err != nil || len(open) != 2 || open[0].ItemID != "next" {
+		t.Fatalf("%+v, %v", open, err)
+	}
+	if b := open[1]; b.Files != 4 || b.Completed != 1 || b.Failed != 1 || b.Paused != 1 || b.Canceled != 1 || b.Size != 300 || b.Done != 100 || b.Message != "why" {
+		t.Errorf("%+v", b)
+	}
+	finished, err := s.Titles(ctx, true, 10, 0)
+	if err != nil || len(finished) != 1 || finished[0].ItemID != "done" || finished[0].LastCompleted.Unix() != 5000 {
+		t.Fatalf("%+v, %v", finished, err)
+	}
+	if n, err := s.CountUnfinishedTitles(ctx); err != nil || n != 2 {
+		t.Error(n, err)
+	}
+	if err := errors.Join(s.ClearFinished(ctx), s.MoveAll(ctx, Scope{"p", "busy"}, Queued, Failed)); err != nil {
+		t.Fatal(err)
+	}
+	if counts, _ := s.CountJobs(ctx); counts[Completed] != 1 || counts[Queued] != 2 || counts[Paused] != 1 || counts[Failed] != 0 || counts[Canceled] != 1 {
+		t.Error(counts)
 	}
 }

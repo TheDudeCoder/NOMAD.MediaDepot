@@ -33,9 +33,9 @@ Media Depot marks the folder with a small file, `.media-depot-destination`. If t
 
 ## 3. Connect Jellyfin (optional)
 
-The **Library** page plays saved files in your browser. For TVs and phones, use Jellyfin. Download something first, so that the folders exist. Then, in Jellyfin, go to **Dashboard → Libraries**:
+The **Library** tab of **My Media** plays saved files in your browser. For TVs and phones, use Jellyfin. Download something first, so that the folders exist. Then, in Jellyfin, go to **Dashboard → Libraries**:
 
-- For films, add the folder `/media/media-depot/Movies` to your **Movies** library, or create one with it.
+- For movies, add the folder `/media/media-depot/Movies` to your **Movies** library, or create one with it.
 - For audio, add a **Music** library (or **Books** for audiobooks) with the folder `/media/media-depot/Audio`.
 
 Choose these folders, not `/media` or `/media/media-depot` as a whole. Overlapping libraries make Jellyfin hide files. Scan the libraries after each batch of downloads, or let Jellyfin do it on its schedule. Album names come from the audio files, so they can differ from the titles in Media Depot.

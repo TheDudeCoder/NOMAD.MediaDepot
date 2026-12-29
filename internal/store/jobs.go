@@ -55,11 +55,12 @@ type Job struct {
 const jobColumns = `id, provider_id, item_id, file_id, canonical, title, file_title, kind, source_url, rights_label, license_url,
 	rel_path, state, message, expected_bytes, received_bytes, sha1, etag, last_modified, created_at, completed_at`
 
-func scanJob(row interface{ Scan(...any) error }) (Job, error) {
+// scanJob reads the job columns and then any others.
+func scanJob(row interface{ Scan(...any) error }, others ...any) (Job, error) {
 	var j Job
 	var created, completed int64
-	err := row.Scan(&j.ID, &j.ProviderID, &j.ItemID, &j.FileID, &j.Canonical, &j.Title, &j.FileTitle, &j.Kind, &j.SourceURL, &j.RightsLabel, &j.LicenseURL,
-		&j.RelPath, &j.State, &j.Message, &j.Expected, &j.Received, &j.SHA1, &j.ETag, &j.LastModified, &created, &completed)
+	err := row.Scan(append([]any{&j.ID, &j.ProviderID, &j.ItemID, &j.FileID, &j.Canonical, &j.Title, &j.FileTitle, &j.Kind, &j.SourceURL, &j.RightsLabel, &j.LicenseURL,
+		&j.RelPath, &j.State, &j.Message, &j.Expected, &j.Received, &j.SHA1, &j.ETag, &j.LastModified, &created, &completed}, others...)...)
 	j.Created = time.Unix(created, 0).UTC()
 	if completed > 0 {
 		j.CompletedAt = time.Unix(completed, 0).UTC()
@@ -95,12 +96,23 @@ func (s *Store) PathTaken(ctx context.Context, relPath string) (bool, error) {
 	return taken, err
 }
 
-// Jobs lists jobs: unfinished ones first, then the newest.
-func (s *Store) Jobs(ctx context.Context, limit, offset int) ([]Job, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs
-		ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'queued' THEN 1 WHEN 'paused' THEN 2 WHEN 'failed' THEN 2 ELSE 3 END,
-			CASE WHEN state IN ('active', 'queued') THEN seq ELSE -seq END
-		LIMIT ? OFFSET ?`, limit, offset)
+// Scope limits something to the jobs of one item. The zero value means all jobs.
+type Scope struct{ ProviderID, ItemID string }
+
+// Has reports whether the job is in the scope.
+func (c Scope) Has(j Job) bool {
+	return c == Scope{} || (c.ProviderID == j.ProviderID && c.ItemID == j.ItemID)
+}
+
+const inScope = `(? = '' OR (provider_id = ? AND item_id = ?))`
+
+func (c Scope) args() []any { return []any{c.ItemID, c.ProviderID, c.ItemID} }
+
+// Jobs lists up to limit jobs, or all if limit is negative: running and failed ones first, finished ones last.
+func (s *Store) Jobs(ctx context.Context, scope Scope, limit int) ([]Job, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE `+inScope+`
+		ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'failed' THEN 1 WHEN 'queued' THEN 2 WHEN 'paused' THEN 3 WHEN 'completed' THEN 4 ELSE 5 END, seq
+		LIMIT ?`, append(scope.args(), limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +126,64 @@ func (s *Store) Jobs(ctx context.Context, limit, offset int) ([]Job, error) {
 		jobs = append(jobs, j)
 	}
 	return jobs, rows.Err()
+}
+
+// Title sums up the jobs of one item. Its Job is one of them, or the only one
+// if Files is 1, except that Message explains why any of them failed or paused.
+type Title struct {
+	Job
+	Files, Active, Queued, Paused, Failed, Completed, Canceled int
+	// Size and Done are in bytes and leave out canceled files.
+	Size, Done int64
+	// UnknownSizes counts the unfinished files whose size the source did not state.
+	UnknownSizes int
+	// LastCompleted is when its latest file was finished.
+	LastCompleted time.Time
+}
+
+const unfinished = `SUM(state NOT IN ('completed', 'canceled'))`
+
+// Titles lists items that have unfinished jobs, in the order of the queue, or
+// those with finished ones only, the latest first.
+func (s *Store) Titles(ctx context.Context, finished bool, limit, offset int) ([]Title, error) {
+	which, order := unfinished+" > 0", `CASE WHEN SUM(state = 'active') > 0 THEN 0 WHEN SUM(state = 'queued') > 0 THEN 1 ELSE 2 END, MIN(seq)`
+	if finished {
+		which, order = unfinished+" = 0", `MAX(MAX(completed_at), MAX(created_at)) DESC, MAX(seq) DESC`
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobColumns+`, COUNT(*), SUM(state = 'active'), SUM(state = 'queued'), SUM(state = 'paused'),
+			SUM(state = 'failed'), SUM(state = 'completed'), SUM(state = 'canceled'),
+			SUM(CASE state WHEN 'canceled' THEN 0 WHEN 'completed' THEN received_bytes ELSE expected_bytes END),
+			SUM(CASE state WHEN 'canceled' THEN 0 ELSE received_bytes END),
+			SUM(expected_bytes = 0 AND state NOT IN ('completed', 'canceled')), MAX(completed_at),
+			COALESCE(MAX(CASE state WHEN 'failed' THEN message END), MAX(CASE state WHEN 'paused' THEN message END), '')
+		FROM jobs GROUP BY provider_id, item_id HAVING `+which+` ORDER BY `+order+` LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var titles []Title
+	for rows.Next() {
+		var t Title
+		var last int64
+		var message string
+		t.Job, err = scanJob(rows, &t.Files, &t.Active, &t.Queued, &t.Paused, &t.Failed, &t.Completed, &t.Canceled, &t.Size, &t.Done, &t.UnknownSizes, &last, &message)
+		if err != nil {
+			return nil, err
+		}
+		t.Message = message
+		if last > 0 {
+			t.LastCompleted = time.Unix(last, 0).UTC()
+		}
+		titles = append(titles, t)
+	}
+	return titles, rows.Err()
+}
+
+// CountUnfinishedTitles returns how many items have unfinished jobs.
+func (s *Store) CountUnfinishedTitles(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM jobs WHERE state NOT IN ('completed', 'canceled') GROUP BY provider_id, item_id)`).Scan(&n)
+	return n, err
 }
 
 // CountJobs returns the number of jobs per state.
@@ -170,9 +240,18 @@ func (s *Store) Move(ctx context.Context, id string, to State, from ...State) (b
 	return changed(s.db.ExecContext(ctx, "UPDATE jobs SET state = ?, message = '' WHERE id = ? AND state IN ("+placeholders(len(from))+")", args...))
 }
 
-// ResumeAll queues every paused job.
-func (s *Store) ResumeAll(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE jobs SET state = 'queued', message = '' WHERE state = 'paused'")
+// MoveAll changes the state of every job in the scope that is in one of the
+// from states. Canceled jobs also forget their progress.
+func (s *Store) MoveAll(ctx context.Context, scope Scope, to State, from ...State) error {
+	set := "state = ?, message = ''"
+	if to == Canceled {
+		set += ", received_bytes = 0, etag = '', last_modified = ''"
+	}
+	args := append([]any{to}, scope.args()...)
+	for _, f := range from {
+		args = append(args, f)
+	}
+	_, err := s.db.ExecContext(ctx, "UPDATE jobs SET "+set+" WHERE "+inScope+" AND state IN ("+placeholders(len(from))+")", args...)
 	return err
 }
 
@@ -185,9 +264,10 @@ func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
 	return res.RowsAffected()
 }
 
-// ClearFinished removes completed and canceled jobs from the list. It never touches files.
+// ClearFinished forgets the items that have finished jobs only. It never touches files.
 func (s *Store) ClearFinished(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM jobs WHERE state IN ('completed', 'canceled')")
+	_, err := s.db.ExecContext(ctx, `DELETE FROM jobs WHERE (provider_id, item_id) IN
+		(SELECT provider_id, item_id FROM jobs GROUP BY provider_id, item_id HAVING `+unfinished+` = 0)`)
 	return err
 }
 

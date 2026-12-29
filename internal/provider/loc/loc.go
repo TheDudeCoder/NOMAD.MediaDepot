@@ -60,7 +60,7 @@ func New(transport http.RoundTripper) *Provider {
 func (p *Provider) Info() provider.Info {
 	return provider.Info{
 		ID: ID, Name: "Library of Congress",
-		About:      "Historical films and recordings. Only works published by US federal agencies, or with an approved license, can be downloaded.",
+		About:      "Historical videos and recordings. Only works published by US federal agencies, or with an approved license, can be downloaded.",
 		Kinds:      []provider.Kind{provider.Video, provider.Audio},
 		ImageHosts: []string{"https://loc.gov", "https://*.loc.gov"},
 		YearNote:   "From the Library's catalog. It can be approximate.",
@@ -316,7 +316,7 @@ func (r record) rights() provider.Rights {
 	evidence.Label = "US government work (claimed)"
 	evidence.LicenseURL = governmentWorksRules
 	evidence.Reason = "The catalog names a US federal agency as publisher: " + strings.Join(publishers, "; ") + ". Such works are normally free of copyright in the United States."
-	evidence.Caution = "Films by federal agencies can contain privately owned footage or music, and other countries can have different rules."
+	evidence.Caution = "Videos by federal agencies can contain privately owned footage or music, and other countries can have different rules."
 	return evidence
 }
 

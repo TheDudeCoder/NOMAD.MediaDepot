@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,9 +19,8 @@ import (
 )
 
 const (
-	maxText     = 200
-	maxPicks    = 50
-	jobsPerPage = 50
+	maxText  = 200
+	maxPicks = 50
 )
 
 func (s *Server) discover(w http.ResponseWriter, r *http.Request) {
@@ -345,127 +343,6 @@ func (s *Server) enqueue(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Log.Info("Added to the queue", "event", event.Queued, "added", added, "skipped", len(batch)-added)
 	redirect(w, r, "/downloads?added="+strconv.Itoa(added)+"&skipped="+strconv.Itoa(len(batch)-added))
-}
-
-type jobView struct {
-	store.Job
-	Speed float64
-}
-
-// Unfinished reports whether the job can still be canceled.
-func (j jobView) Unfinished() bool { return j.State != store.Completed && j.State != store.Canceled }
-
-// MegabytesPerSecond is the current speed.
-func (j jobView) MegabytesPerSecond() float64 { return j.Speed / 1e6 }
-
-// FileName finds the finished file in the library.
-func (j jobView) FileName() string {
-	return strings.TrimSuffix(path.Base(j.RelPath), path.Ext(j.RelPath))
-}
-
-type downloadsData struct {
-	Jobs           []jobView
-	Counts         map[store.State]int
-	Problem        string
-	Free           int64
-	Interval       string
-	PageNumber     int
-	Previous, Next int
-	Notice         string
-}
-
-func (s *Server) loadDownloads(r *http.Request) (downloadsData, error) {
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	page = min(max(page, 1), 10_000)
-	data := downloadsData{Interval: "15s", PageNumber: page, Previous: page - 1}
-	var err error
-	if data.Counts, err = s.Store.CountJobs(r.Context()); err != nil {
-		return data, err
-	}
-	jobs, err := s.Store.Jobs(r.Context(), jobsPerPage+1, (page-1)*jobsPerPage)
-	if err != nil {
-		return data, err
-	}
-	if len(jobs) > jobsPerPage {
-		jobs, data.Next = jobs[:jobsPerPage], page+1
-	}
-	for _, j := range jobs {
-		view := jobView{Job: j}
-		if p, ok := s.Downloads.Progress(j.ID); ok && j.State == store.Active {
-			view.Received, view.Speed = p.Received, p.BytesPerSecond
-			view.Expected = max(view.Expected, p.Total)
-		}
-		data.Jobs = append(data.Jobs, view)
-	}
-	if data.Counts[store.Active]+data.Counts[store.Queued] > 0 {
-		data.Interval = "2s"
-	}
-	if err := s.Drive.Check(); err != nil {
-		data.Problem = s.userMessage(err)
-	} else if data.Free, err = s.Drive.Free(); err != nil {
-		data.Problem = s.userMessage(err)
-	}
-	return data, nil
-}
-
-func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
-	data, err := s.loadDownloads(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if added, err := strconv.Atoi(r.URL.Query().Get("added")); err == nil {
-		data.Notice = strconv.Itoa(added) + " added to the queue."
-		if skipped, _ := strconv.Atoi(r.URL.Query().Get("skipped")); skipped > 0 {
-			data.Notice += " " + strconv.Itoa(skipped) + " skipped because already listed or downloaded."
-		}
-	}
-	s.page(w, r, http.StatusOK, "downloads", "Downloads", data)
-}
-
-func (s *Server) downloadList(w http.ResponseWriter, r *http.Request) {
-	data, err := s.loadDownloads(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.partial(w, r, "download-list", data)
-}
-
-func (s *Server) changeJob(w http.ResponseWriter, r *http.Request) {
-	actions := map[string]func() error{
-		"pause":  func() error { return s.Downloads.Pause(r.Context(), r.PathValue("id")) },
-		"resume": func() error { return s.Downloads.Resume(r.Context(), r.PathValue("id")) },
-		"cancel": func() error { return s.Downloads.Cancel(r.Context(), r.PathValue("id")) },
-	}
-	action, ok := actions[r.PathValue("action")]
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	s.Log.Info("Download changed by the user", "event", event.UserAction, "action", r.PathValue("action"), "job", r.PathValue("id"))
-	s.afterChange(w, r, action())
-}
-
-func (s *Server) resumeAll(w http.ResponseWriter, r *http.Request) {
-	s.Log.Info("Download changed by the user", "event", event.UserAction, "action", "resume-all")
-	s.afterChange(w, r, s.Downloads.ResumeAll(r.Context()))
-}
-
-func (s *Server) clearFinished(w http.ResponseWriter, r *http.Request) {
-	s.afterChange(w, r, s.Store.ClearFinished(r.Context()))
-}
-
-func (s *Server) afterChange(w http.ResponseWriter, r *http.Request, err error) {
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if isHTMX(r) {
-		s.downloadList(w, r)
-		return
-	}
-	redirect(w, r, "/downloads")
 }
 
 type settingsData struct {

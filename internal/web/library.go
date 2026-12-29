@@ -79,6 +79,7 @@ type libraryRow struct {
 }
 
 type libraryData struct {
+	Head              mediaHead
 	Query, Kind, Sort string
 	Problem, Notice   string
 	Sections          []librarySection
@@ -94,8 +95,8 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 	if data.Kind != string(provider.Video) && data.Kind != string(provider.Audio) {
 		data.Kind = ""
 	}
-	if !slices.Contains([]string{"added", "name", "genre", "creator", "year"}, data.Sort) {
-		data.Sort = "source"
+	if !slices.Contains([]string{"source", "name", "genre", "creator", "year"}, data.Sort) {
+		data.Sort = "added"
 	}
 	if q.Get("removed") != "" {
 		data.Notice = "Deleted. Jellyfin forgets it after its next library scan."
@@ -103,6 +104,13 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 	saved, err := s.Drive.Library()
 	if err != nil {
 		data.Problem = s.userMessage(err)
+	}
+	if data.Head, err = s.mediaHead(r, "library", saved, err == nil); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if data.Sort == "added" {
+		slices.SortStableFunc(saved, func(a, b media.Title) int { return b.Added.Compare(a.Added) })
 	}
 	var titles []libraryTitle
 	for _, t := range saved {
@@ -119,7 +127,7 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 		data.Size += t.Size()
 	}
 	data.Total = len(titles)
-	slices.SortStableFunc(titles, func(a, b libraryTitle) int { // they are in order of name already
+	slices.SortStableFunc(titles, func(a, b libraryTitle) int { // they are in order of name or date already
 		x, y := s.heading(data.Sort, a.Title), s.heading(data.Sort, b.Title)
 		return cmp.Or(cmp.Compare(x.Order, y.Order), strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)))
 	})
@@ -137,19 +145,17 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 		section := &data.Sections[len(data.Sections)-1]
 		section.Titles = append(section.Titles, t)
 	}
-	s.page(w, r, http.StatusOK, "library", "Library", data)
+	s.page(w, r, http.StatusOK, "library", "My Media", data)
 }
 
 // heading finds where a title belongs. Titles that lack the information come last.
 func (s *Server) heading(sort string, t media.Title) heading {
 	switch sort {
-	case "name":
-		return heading{}
-	case "added":
-		if t.Added.IsZero() {
-			return heading{math.MaxInt64, "Date not known"}
+	case "name", "added":
+		if t.Kind == provider.Video {
+			return heading{0, "Movies"}
 		}
-		return heading{-t.Added.Unix(), "Added " + t.Added.Local().Format("2 January 2006")}
+		return heading{1, "Audio"}
 	case "genre":
 		for _, g := range genres {
 			if slices.ContainsFunc(t.Subjects, g.words.MatchString) {

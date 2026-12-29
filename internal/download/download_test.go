@@ -153,7 +153,7 @@ func (f *fixture) add() {
 
 func (f *fixture) job() store.Job {
 	f.t.Helper()
-	jobs, err := f.store.Jobs(context.Background(), 100, 0)
+	jobs, err := f.store.Jobs(context.Background(), store.Scope{}, 100)
 	if err != nil || len(jobs) == 0 {
 		f.t.Fatal("no job", err)
 	}
@@ -354,6 +354,32 @@ func TestCancelDeletesPartial(t *testing.T) {
 	if n, _ := f.drive.PartialSize(id); n != 0 {
 		t.Error("canceling a running download kept the partial file")
 	}
+	// So do pausing and canceling the whole title.
+	scope := store.Scope{ProviderID: f.job().ProviderID, ItemID: f.job().ItemID}
+	if err := f.ResumeAll(t.Context(), scope, store.Canceled); err != nil {
+		t.Fatal(err)
+	}
+	f.waitProgress()
+	if err := f.PauseAll(t.Context(), scope); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(store.Paused)
+	if n, _ := f.drive.PartialSize(id); n == 0 {
+		t.Error("pausing the title lost the partial file")
+	}
+	if err := f.CancelAll(t.Context(), store.Scope{ProviderID: scope.ProviderID, ItemID: "another"}); err != nil {
+		t.Fatal(err)
+	}
+	if f.job().State != store.Paused {
+		t.Error("canceling another title changed this one")
+	}
+	if err := f.CancelAll(t.Context(), scope); err != nil {
+		t.Fatal(err)
+	}
+	f.wait(store.Canceled)
+	if n, _ := f.drive.PartialSize(id); n != 0 {
+		t.Error("canceling the title kept the partial file")
+	}
 }
 
 func TestRestartPausesAndResumes(t *testing.T) {
@@ -392,7 +418,7 @@ func TestCrashAfterPublish(t *testing.T) {
 	f.stop()
 	f.start()
 	f.wait(store.Paused)
-	if err := f.ResumeAll(t.Context()); err != nil {
+	if err := f.ResumeAll(t.Context(), store.Scope{}, store.Paused); err != nil {
 		t.Fatal(err)
 	}
 	f.checkFile(f.wait(store.Completed))
@@ -530,7 +556,7 @@ func TestLostDrivePausesAndWaits(t *testing.T) {
 		t.Errorf("%q", j.Message)
 	}
 	// Resuming without the drive keeps the job waiting instead of writing elsewhere.
-	if err := f.ResumeAll(t.Context()); err != nil {
+	if err := f.ResumeAll(t.Context(), store.Scope{}, store.Paused); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(50 * time.Millisecond)

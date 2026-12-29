@@ -2,7 +2,7 @@
 
 *Discover. Download. Enjoy offline.*
 
-Media Depot is a small self-hosted web app that finds films and audio you may legally keep, and saves them in folders that Jellyfin understands. It runs as one container, by itself or as a custom app in [Project NOMAD](https://github.com/Crosstalk-Solutions/project-nomad). It is an independent project, not affiliated with Project NOMAD or Jellyfin.
+Media Depot is a small self-hosted web app that finds video and audio you may legally keep, and saves them in folders that Jellyfin understands. It runs as one container, by itself or as a custom app in [Project NOMAD](https://github.com/Crosstalk-Solutions/project-nomad). It is an independent project, not affiliated with Project NOMAD or Jellyfin.
 
 - Searches the **Internet Archive**, **LibriVox** and the **Library of Congress** by keywords, title, genre, year or rating. No API keys or accounts.
 - Marks what you already have in the search results, and never downloads a saved file twice.
@@ -50,7 +50,7 @@ Batch size, file size, free space to keep, simultaneous downloads, formats and s
 
 ## Where files are saved
 
-The container can reach only the folder you give it as `/media`, so the location is chosen when you install Media Depot, not in the app. To move it, stop Media Depot, move the whole folder including the hidden file `.media-depot-destination`, set the new folder in `.env` (or NOMAD's **Manage → Edit**), and start it again. Films go to `Movies` and everything else to `Audio`.
+The container can reach only the folder you give it as `/media`, so the location is chosen when you install Media Depot, not in the app. To move it, stop Media Depot, move the whole folder including the hidden file `.media-depot-destination`, set the new folder in `.env` (or NOMAD's **Manage → Edit**), and start it again. Video goes to `Movies` and audio to `Audio`.
 
 ## Jellyfin
 
@@ -59,13 +59,13 @@ Give Jellyfin the same host folder, then add two libraries and scan them:
 - `Movies` as content type **Movies**
 - `Audio` as content type **Music**, or **Books** if you mainly save audiobooks
 
-The **Library** page also lists, searches, filters, sorts and plays saved files in your browser, shows their descriptions and rights, and can delete them. It can also save a copy to the device you are using, with collections as one ZIP file, for example for files your browser cannot play; Media Depot does not convert formats. Use Jellyfin for TVs, phones, playlists and resuming where you stopped.
+**My Media** has three tabs. **Downloads** shows what is running, waiting, paused or failed, and **History** what was completed or canceled. **Library** lists, searches, filters, sorts and plays saved files in your browser, shows their descriptions and rights, and can delete them. It can also save a copy to the device you are using, with collections as one ZIP file, for example for files your browser cannot play; Media Depot does not convert formats. Use Jellyfin for TVs, phones, playlists and resuming where you stopped.
 
 Internet access is needed only to search and download; saved files and the download history work offline.
 
 ## What you will and won't find
 
-- For a film you know by name, use **More filters → Title contains**. Keywords also search descriptions and tags, which suits subjects like "film noir".
+- For a movie you know by name, use **More filters → Title contains**. Keywords also search descriptions and tags, which suits subjects like "film noir".
 - Many Internet Archive items have no license field. They are visible when you turn off "Only show downloadable titles", but stay blocked.
 - Music is blocked, because sources do not state the rights to both composition and recording.
 - Few Library of Congress items qualify, because its usual rights statement is not specific to an item. See [docs/provider-capabilities.md](docs/provider-capabilities.md).

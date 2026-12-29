@@ -63,7 +63,7 @@ func New(transport http.RoundTripper) *Provider {
 func (p *Provider) Info() provider.Info {
 	return provider.Info{
 		ID: ID, Name: "Internet Archive",
-		About:      "Films, vintage television, old-time radio, documentaries and spoken audio.",
+		About:      "Movies, vintage television, old-time radio, documentaries and spoken audio.",
 		Kinds:      []provider.Kind{provider.Video, provider.Audio},
 		ImageHosts: []string{"https://archive.org", "https://*.archive.org"},
 		HasRatings: true,

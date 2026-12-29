@@ -1,12 +1,12 @@
 {{define "content"}}
-<h1>Library</h1>
+{{template "media-head" .Head}}
 <p class="lead">Everything Media Depot has saved. Play it here, or use Jellyfin on your TV and phone.</p>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{if .Problem}}<p class="alert" role="alert">{{.Problem}}</p>{{end}}
 {{if or .Total .Query .Kind}}<form class="row" id="find" method="get" action="/library">
   <label class="grow">Find in your library <input type="search" name="q" value="{{.Query}}" maxlength="200"></label>
-  <label>Show <select name="kind"><option value="">Films and audio</option><option value="video"{{if eq .Kind "video"}} selected{{end}}>Films</option><option value="audio"{{if eq .Kind "audio"}} selected{{end}}>Audio</option></select></label>
-  <label>Sort by <select name="sort"><option value="source"{{if eq .Sort "source"}} selected{{end}}>Source</option><option value="added"{{if eq .Sort "added"}} selected{{end}}>Recently added</option><option value="name"{{if eq .Sort "name"}} selected{{end}}>Name (A–Z)</option><option value="genre"{{if eq .Sort "genre"}} selected{{end}}>Genre</option><option value="creator"{{if eq .Sort "creator"}} selected{{end}}>Creator</option><option value="year"{{if eq .Sort "year"}} selected{{end}}>Year</option></select></label>
+  <label>Show <select name="kind"><option value="">Movies and audio</option><option value="video"{{if eq .Kind "video"}} selected{{end}}>Movies</option><option value="audio"{{if eq .Kind "audio"}} selected{{end}}>Audio</option></select></label>
+  <label>Sort by <select name="sort"><option value="added"{{if eq .Sort "added"}} selected{{end}}>Recently added</option><option value="name"{{if eq .Sort "name"}} selected{{end}}>Name (A–Z)</option><option value="source"{{if eq .Sort "source"}} selected{{end}}>Source</option><option value="genre"{{if eq .Sort "genre"}} selected{{end}}>Genre</option><option value="creator"{{if eq .Sort "creator"}} selected{{end}}>Creator</option><option value="year"{{if eq .Sort "year"}} selected{{end}}>Year</option></select></label>
   <button type="submit" title="Find" aria-label="Find">{{template "find-icon"}}</button>
 </form>
 <p class="count">{{if .Query}}{{.Files}} {{if eq .Files 1}}file matches{{else}}files match{{end}} “{{.Query}}”{{if .Files}}, {{bytes .Size}}{{end}}{{else}}{{.Total}} {{if eq .Total 1}}title{{else}}titles{{end}}, {{bytes .Size}}{{end}}{{if or .Query .Kind}} · <a href="/library?sort={{.Sort}}">Show all</a>{{end}}</p>
@@ -34,6 +34,15 @@
   {{if .Previous}}<a href="/library?q={{.Query}}&amp;kind={{.Kind}}&amp;sort={{.Sort}}&amp;page={{.Previous}}">Previous</a>{{end}}
   {{if .Next}}<a href="/library?q={{.Query}}&amp;kind={{.Kind}}&amp;sort={{.Sort}}&amp;page={{.Next}}">Next</a>{{end}}
 </nav>{{end}}
+<details class="panel" id="play"><summary><strong>How to watch and listen</strong></summary>
+  <p>Everything above plays right here. To watch on a TV or phone, use Jellyfin. Set it up once:</p>
+  <ol>
+    <li>In Jellyfin, open <strong>Dashboard → Libraries → Add Media Library</strong>.</li>
+    <li>For movies, choose the content type <strong>Movies</strong> and Media Depot's <code>Movies</code> folder. For audio, choose <strong>Music</strong> and its <code>Audio</code> folder.</li>
+    <li>If you followed the NOMAD guide, Jellyfin has these folders as <code>/media/media-depot/Movies</code> and <code>/media/media-depot/Audio</code>.</li>
+  </ol>
+  <p>After later downloads, choose <strong>Scan All Libraries</strong> in Jellyfin's dashboard if they do not appear by themselves. Jellyfin may show a different album name, because it reads the name stored in the audio files.</p>
+</details>
 <section id="player" class="player" aria-label="Player" hidden>
   <div class="dialog-head"><strong id="playing"></strong><button type="button" class="icon" id="fullscreen" title="Full screen" aria-label="Full screen">{{template "full-icon"}}</button><button type="button" class="icon" id="stop" title="Close" aria-label="Close player">{{template "close-icon"}}</button></div>
   <p id="play-error" class="alert" role="alert" hidden>Your browser cannot play this file. Save a copy to this device, or play it in Jellyfin.</p>
@@ -41,7 +50,6 @@
 </section>
 {{end}}
 
-{{define "kind"}}{{if eq .Kind "video"}}<span class="badge kind film"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14M16 5v14M3 12h18M3 8.5h5M3 15.5h5M16 8.5h5M16 15.5h5"/></svg> Film</span>{{else}}<span class="badge kind"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg> Audio</span>{{end}}{{end}}
 
 {{define "about"}}{{with .Creator}}{{.}} · {{end}}{{if gt .All 1}}{{if ne (len .Files) .All}}{{len .Files}} of {{end}}{{.All}} files, {{end}}{{bytes .Size}}{{end}}
 
@@ -59,5 +67,3 @@
       {{if .CanRemove}}<form hx-post="/library/remove" hx-confirm="Permanently delete “{{.Name}}” ({{bytes .Size}})? This cannot be undone."><input type="hidden" name="path" value="{{.Path}}"><button type="submit" class="icon remove" title="Delete" aria-label="Delete {{.Name}}">{{template "trash-icon"}}</button></form>{{end}}{{end}}
 
 {{define "save-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg>{{end}}
-
-{{define "trash-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>{{end}}

@@ -1,0 +1,21 @@
+{{define "content"}}
+{{template "media-head" .Head}}
+<div class="list-head"><p class="lead">What was downloaded before.</p>
+  {{if .Titles}}<button type="button" class="quiet with-icon" hx-post="/downloads/clear" hx-confirm="Clear the history? Your media files are kept.">{{template "trash-icon"}} Clear history</button>{{end}}</div>
+{{if .Titles}}<p class="meta">Clearing the history does not delete media files.</p>
+<div class="panel rows history" id="history">
+  <div class="line heads" aria-hidden="true"><span>Title</span><span>Status</span><span>File size</span><span>Date</span><span></span></div>
+  {{range .Titles}}<div class="entry"><div class="line">
+    <div class="name"><strong>{{if .Completed}}<a href="/library?q={{.Find}}">{{.Job.Title}}</a>{{else}}{{.Job.Title}}{{end}}</strong><br><span class="meta">{{template "kind" .}} {{if gt .Files 1}}{{.Files}} files · {{end}}{{template "toggle" (toggle "/history" .)}}</span></div>
+    <div class="status">{{if .Completed}}{{template "check-icon"}} {{if .Canceled}}{{.Completed}} of {{.Files}} files completed{{else}}Completed{{end}}{{else}}Canceled{{end}}</div>
+    <div class="size">{{if .Completed}}{{bytes .Done}}{{else}}–{{end}}</div>
+    <div class="date">{{if .LastCompleted.IsZero}}–{{else}}{{date .LastCompleted}}{{end}}</div>
+    <div class="does">{{if .Canceled}}<button type="button" class="quiet with-icon" title="Retry" aria-label="Retry {{.Job.Title}}" hx-post="/downloads/title/restart?{{.Query}}">{{template "retry-icon"}} <span class="word">Retry</span></button>{{end}}</div>
+  </div>{{if .Open}}{{template "files" .}}{{end}}</div>{{end}}
+</div>
+{{else}}<p class="empty">Nothing here yet. Finished downloads appear here.</p>{{end}}
+{{if or .Previous .Next}}<nav class="actions" aria-label="Pages">
+  {{if .Previous}}<a href="/history?page={{.Previous}}">Newer</a>{{end}}
+  {{if .Next}}<a href="/history?page={{.Next}}">Older</a>{{end}}
+</nav>{{end}}
+{{end}}

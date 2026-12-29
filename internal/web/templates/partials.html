@@ -28,7 +28,7 @@
 
 {{define "card"}}
 <li class="card{{if not .Rights.Eligible}} blocked{{end}}{{if .Saved}} have{{end}}">
-  <div class="thumb" aria-hidden="true"><span>{{if eq .Kind "video"}}Film{{else}}Audio{{end}}</span>{{if .ThumbnailURL}}<img src="{{.ThumbnailURL}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{end}}</div>
+  <div class="thumb" aria-hidden="true"><span>{{if eq .Kind "video"}}Video{{else}}Audio{{end}}</span>{{if .ThumbnailURL}}<img src="{{.ThumbnailURL}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{end}}</div>
   <div class="info">
     <h3>{{if .Rights.Eligible}}<label><input type="checkbox" name="pick" value="{{.ProviderID}}|{{.ID}}"> <span>{{.Title}}</span></label>{{else}}{{.Title}}{{end}}</h3>
     <p class="meta">{{if .Year}}{{.Year}} · {{end}}{{if eq .Kind "video"}}Video{{else}}Audio{{end}}{{if .Creator}} · {{.Creator}}{{end}}</p>
@@ -75,43 +75,68 @@
 </form>
 {{end}}
 
+{{define "media-head"}}<h1>My Media</h1>
+{{template "totals" .}}
+<nav class="tabs" aria-label="My Media">
+  <a href="/library"{{if eq .Tab "library"}} aria-current="page"{{end}}>Library</a>
+  <a href="/downloads"{{if eq .Tab "downloads"}} aria-current="page"{{end}}>Downloads{{template "download-count" .}}</a>
+  <a href="/history"{{if eq .Tab "history"}} aria-current="page"{{end}}>History</a>
+</nav>{{end}}
+
+{{define "totals"}}<dl class="totals" id="totals" hx-swap-oob="true">
+  <div><dt>Movies</dt><dd>{{if .Known}}{{.Movies}}{{else}}–{{end}}</dd></div>
+  <div><dt>Audio titles</dt><dd>{{if .Known}}{{.Audio}}{{else}}–{{end}}</dd></div>
+  <div><dt>Storage used</dt><dd>{{if .Known}}{{bytes .Used}}{{else}}–{{end}}{{if .Spaced}} <small>{{bytes .Free}} free</small>{{end}}</dd></div>
+</dl>{{end}}
+
+{{define "download-count"}}<span id="download-count" hx-swap-oob="true">{{if .Downloads}} ({{.Downloads}}){{end}}</span>{{end}}
+
+{{define "download-update"}}{{template "download-list" .}}{{template "download-count" .Head}}{{if .Changed}}{{template "totals" .Head}}{{end}}{{end}}
+
+{{define "toggle"}}<a class="link" id="open-{{.ID}}" href="{{.Page}}?{{.Toggle}}" aria-expanded="{{.Open}}"{{if eq .Page "/downloads"}} hx-get="/downloads/list?{{.Toggle}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace"{{else}} hx-get="/history?{{.Toggle}}" hx-select="#history" hx-target="#history" hx-swap="outerHTML"{{end}}>{{if .Open}}Hide{{else}}Details{{end}}</a>{{end}}
+
 {{define "download-list"}}
-<div id="downloads" hx-get="/downloads/list?page={{.PageNumber}}" hx-trigger="every {{.Interval}}" hx-swap="outerHTML">
-  {{if .Problem}}<p class="alert" role="alert">{{.Problem}} Waiting downloads start again when the drive returns.</p>
-  {{else}}<p class="meta">{{bytes .Free}} free on the media drive</p>{{end}}
-  <p class="count">{{count .Counts "active"}} downloading, {{count .Counts "queued"}} waiting, {{count .Counts "paused"}} paused, {{count .Counts "failed"}} failed, {{count .Counts "completed"}} completed</p>
-  <div class="actions">
-    {{if count .Counts "paused"}}<button type="button" class="quiet" id="resume-all" hx-post="/downloads/resume-all" hx-target="#downloads" hx-swap="outerHTML">Resume all</button>{{end}}
-    {{if or (count .Counts "completed") (count .Counts "canceled")}}<button type="button" class="quiet" id="clear" hx-post="/downloads/clear" hx-target="#downloads" hx-swap="outerHTML" hx-confirm="Remove completed and canceled entries from this list? Your media files are kept.">Clear finished entries</button>{{end}}
-  </div>
-  {{if not .Jobs}}<p class="empty">Nothing here yet. Choose something on the <a href="/">Discover</a> page.</p>{{end}}
-  <ul class="jobs">{{range .Jobs}}
-    <li class="job {{.State}}">
-      <h2>{{.Title}}</h2>
-      {{if ne .FileTitle .Title}}<p>{{.FileTitle}}</p>{{end}}
-      {{if and .Unfinished .Expected}}<progress max="{{.Expected}}" value="{{.Received}}" aria-label="Progress of {{.Title}}"></progress>
-      {{else if eq .State "active"}}<progress aria-label="Progress of {{.Title}}"></progress>{{end}}
-      <p class="meta"><strong class="state">{{.State}}</strong>
-        · {{if eq .State "completed"}}{{bytes .Received}}, {{date .CompletedAt}}{{else}}{{bytes .Received}} of {{if .Expected}}{{bytes .Expected}}{{else}}unknown size{{end}}{{if and (eq .State "active") .Speed}}, {{printf "%.1f" .MegabytesPerSecond}} MB/s{{end}}{{end}}</p>
-      {{if .Message}}<p class="note">{{.Message}}</p>{{end}}
-      <p class="meta path">{{.RelPath}}</p>
-      {{if eq .State "completed"}}<p><a href="/library?q={{.FileName}}">Play in Library</a></p>{{end}}
-      <p class="meta">{{.RightsLabel}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{if .LicenseURL}} · <a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a>{{end}}</p>
-      <div class="actions">
-        {{if or (eq .State "active") (eq .State "queued")}}<button type="button" class="icon" id="pause-{{.ID}}" title="Pause" aria-label="Pause {{.Title}}" hx-post="/downloads/{{.ID}}/pause" hx-target="#downloads" hx-swap="outerHTML">{{template "pause-icon"}}</button>{{end}}
-        {{if eq .State "paused"}}<button type="button" class="icon" id="resume-{{.ID}}" title="Resume" aria-label="Resume {{.Title}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">{{template "resume-icon"}}</button>{{end}}
-        {{if or (eq .State "failed") (eq .State "canceled")}}<button type="button" class="icon" id="retry-{{.ID}}" title="Retry" aria-label="Retry {{.Title}}" hx-post="/downloads/{{.ID}}/resume" hx-target="#downloads" hx-swap="outerHTML">{{template "retry-icon"}}</button>{{end}}
-        {{if .Unfinished}}<button type="button" class="icon remove" id="cancel-{{.ID}}" title="Cancel" aria-label="Cancel {{.Title}}" hx-post="/downloads/{{.ID}}/cancel" hx-target="#downloads" hx-swap="outerHTML" hx-confirm="Cancel this download and delete its unfinished file?">{{template "close-icon"}}</button>{{end}}
-      </div>
-    </li>{{end}}
-  </ul>
+<div id="downloads" hx-get="/downloads/list?{{.Query}}" hx-trigger="every {{.Interval}}" hx-swap="outerHTML" hx-sync="this:drop">
+  {{if .Problem}}<p class="alert" role="alert">{{.Problem}} Waiting downloads start again when the drive returns.</p>{{end}}
+  {{if .Titles}}<div class="list-head"><p class="lead">{{count .Counts "active"}} downloading, {{count .Counts "queued"}} waiting{{with count .Counts "paused"}}, {{.}} paused{{end}}{{with count .Counts "failed"}}, {{.}} failed{{end}}</p>
+    {{if or (count .Counts "active") (count .Counts "queued")}}<button type="button" class="quiet with-icon" id="pause-all" hx-post="/downloads/pause-all?{{.Query}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "pause-icon"}} Pause all</button>{{end}}
+    {{if count .Counts "paused"}}<button type="button" class="quiet with-icon" id="resume-all" hx-post="/downloads/resume-all?{{.Query}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "resume-icon"}} Resume all</button>{{end}}</div>
+  <div class="panel rows">{{range .Titles}}{{$name := .Job.Title}}<div class="entry"><div class="line">
+    <div class="name"><strong>{{$name}}</strong><br><span class="meta">{{template "kind" .}} {{if gt .Wanted 1}}{{.Completed}} of {{.Wanted}} files · {{end}}{{template "toggle" (toggle "/downloads" .)}}</span></div>
+    <div class="status">{{if and .Failed (eq .Status "Failed")}}<span class="bad">Failed</span>{{else}}{{.Status}}{{with .Failed}}, <span class="bad">{{.}} failed</span>{{end}}{{end}}
+      {{if and .Active .UnknownSizes (eq .Wanted 1)}}<progress aria-label="Progress of {{$name}}"></progress>{{else}}<progress max="100" value="{{.Percent}}" aria-label="Progress of {{$name}}"></progress>{{end}}</div>
+    <div class="size meta">{{if .UnknownSizes}}{{if gt .Wanted 1}}{{.Percent}}% ({{bytes .Done}}){{else}}{{bytes .Done}}, size not known{{end}}{{else}}{{.Percent}}% ({{bytes .Done}} of {{bytes .Size}}){{end}}{{if .Speed}}<br>{{printf "%.1f" (mbps .Speed)}} MB/s{{end}}</div>
+    <div class="does">
+      {{if or .Active .Queued}}<button type="button" class="quiet with-icon" id="main-{{.ID}}" title="Pause" aria-label="Pause {{$name}}" hx-post="/downloads/title/pause?{{.Query}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "pause-icon"}} <span class="word">Pause</span></button>
+      {{else if .Paused}}<button type="button" class="quiet with-icon" id="main-{{.ID}}" title="Resume" aria-label="Resume {{$name}}" hx-post="/downloads/title/resume?{{.Query}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "resume-icon"}} <span class="word">Resume</span></button>
+      {{else}}<button type="button" class="quiet with-icon" id="main-{{.ID}}" title="Retry" aria-label="Retry {{$name}}" hx-post="/downloads/title/retry?{{.Query}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "retry-icon"}} <span class="word">Retry</span></button>{{end}}
+      <button type="button" class="quiet with-icon" id="cancel-{{.ID}}" title="Cancel" aria-label="Cancel {{$name}}" hx-post="/downloads/title/cancel?{{.Query}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace" hx-confirm="{{if gt .Wanted 1}}Cancel the {{.Unfinished}} unfinished files of “{{$name}}”? Files that are complete stay in the library.{{else}}Cancel this download and delete its unfinished file?{{end}}">{{template "close-icon"}} <span class="word">Cancel</span></button></div>
+    {{with .Message}}<p class="note">{{.}}</p>{{end}}
+  </div>{{if .Open}}{{template "files" .}}{{end}}</div>{{end}}</div>
+  {{else}}<p class="empty">Nothing is downloading. Choose something on the <a href="/">Discover</a> page, or see what is finished under <a href="/history">History</a>.</p>{{end}}
   {{if or .Previous .Next}}<nav class="actions" aria-label="Pages">
-    {{if .Previous}}<a href="/downloads?page={{.Previous}}">Newer</a>{{end}}
-    {{if .Next}}<a href="/downloads?page={{.Next}}">Older</a>{{end}}
+    {{if .Previous}}<a href="/downloads?page={{.Previous}}">Previous</a>{{end}}
+    {{if .Next}}<a href="/downloads?page={{.Next}}">Next</a>{{end}}
   </nav>{{end}}
 </div>
 {{end}}
 
+{{define "files"}}<div class="opened">
+  <p class="meta">{{.RightsLabel}} · <a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Original page</a>{{if .LicenseURL}} · <a href="{{.LicenseURL}}" target="_blank" rel="noopener noreferrer">License or legal basis</a>{{end}}</p>
+  {{$many := gt .Files 1}}{{if not $many}}<p class="meta path">{{.RelPath}}</p>{{else}}
+  <ul>{{range .Jobs}}<li><span class="name">{{.FileTitle}}{{if .Message}}<br><span class="bad">{{.Message}}</span>{{end}}</span>
+    <span class="meta">{{.Status}}{{if eq .Status "Downloading"}}, {{end}}{{if .Unfinished}} {{if or .Received (eq .Status "Downloading")}}{{bytes .Received}}{{if .Expected}} of {{end}}{{end}}{{if .Expected}}{{bytes .Expected}}{{end}}{{else if .Received}} {{bytes .Received}}{{end}}</span>
+    {{if .Unfinished}}<span class="does">
+      {{if or (eq .Status "Downloading") (eq .Status "Waiting")}}<button type="button" class="icon" id="pause-{{.ID}}" title="Pause" aria-label="Pause {{.FileTitle}}" hx-post="/downloads/{{.ID}}/pause?{{.List}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "pause-icon"}}</button>
+      {{else if eq .Status "Paused"}}<button type="button" class="icon" id="resume-{{.ID}}" title="Resume" aria-label="Resume {{.FileTitle}}" hx-post="/downloads/{{.ID}}/resume?{{.List}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "resume-icon"}}</button>
+      {{else}}<button type="button" class="icon" id="retry-{{.ID}}" title="Retry" aria-label="Retry {{.FileTitle}}" hx-post="/downloads/{{.ID}}/resume?{{.List}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace">{{template "retry-icon"}}</button>{{end}}
+      <button type="button" class="icon remove" id="stop-{{.ID}}" title="Cancel" aria-label="Cancel {{.FileTitle}}" hx-post="/downloads/{{.ID}}/cancel?{{.List}}" hx-target="#downloads" hx-swap="outerHTML" hx-sync="#downloads:replace" hx-confirm="Cancel this download and delete its unfinished file?">{{template "close-icon"}}</button></span>{{end}}</li>{{end}}</ul>
+  {{if .MoreFiles}}<p class="meta">And {{.MoreFiles}} more files. Running and failed ones are listed first.</p>{{end}}{{end}}
+</div>{{end}}
+
+{{define "kind"}}{{if eq .Kind "video"}}<span class="badge kind film"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM8 5v14M16 5v14M3 12h18M3 8.5h5M3 15.5h5M16 8.5h5M16 15.5h5"/></svg> Movie</span>{{else}}<span class="badge kind"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg> Audio</span>{{end}}{{end}}
+{{define "trash-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>{{end}}
+{{define "check-icon"}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l2.7 2.7L16 9.5"/></svg>{{end}}
 {{define "close-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>{{end}}
 {{define "full-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>{{end}}
 {{define "pause-icon"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>{{end}}

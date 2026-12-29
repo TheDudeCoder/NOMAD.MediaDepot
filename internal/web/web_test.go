@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -194,7 +196,7 @@ func TestEverythingNeedsLogin(t *testing.T) {
 	s := newSite(t)
 	paths := []struct{ method, path string }{
 		{"GET", "/"}, {"GET", "/search?q=x"}, {"GET", "/search/one?q=x"}, {"POST", "/review"}, {"GET", "/downloads"}, {"GET", "/downloads/list"}, {"POST", "/downloads"},
-		{"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/library"}, {"GET", "/library/file?path=x"}, {"GET", "/library/zip?path=x"}, {"POST", "/library/remove"}, {"GET", "/settings"}, {"POST", "/settings"}, {"POST", "/settings/folder"},
+		{"POST", "/downloads/pause-all"}, {"POST", "/downloads/title/cancel"}, {"GET", "/history"}, {"POST", "/downloads/resume-all"}, {"POST", "/downloads/clear"}, {"POST", "/downloads/x/cancel"}, {"GET", "/library"}, {"GET", "/library/file?path=x"}, {"GET", "/library/zip?path=x"}, {"POST", "/library/remove"}, {"GET", "/settings"}, {"POST", "/settings"}, {"POST", "/settings/folder"},
 		{"POST", "/settings/password"}, {"POST", "/logout"}, {"GET", "/unknown"},
 	}
 	for _, want := range []string{"/setup", "/login"} {
@@ -351,7 +353,7 @@ func TestSecurityHeaders(t *testing.T) {
 func TestPagesAreSelfContained(t *testing.T) {
 	s := newSite(t)
 	s.signIn()
-	for _, page := range []string{"/", "/downloads", "/settings"} {
+	for _, page := range []string{"/", "/downloads", "/history", "/library", "/settings"} {
 		lacks(t, s.get(page), `src="http`, `rel="stylesheet" href="http`, "<script>", " style=", " onclick=")
 	}
 	for _, asset := range []string{"/static/app.css", "/static/app.js", "/static/theme.js", "/static/htmx.min.js", "/static/icon.svg"} {
@@ -454,7 +456,7 @@ func TestSearchSelectDownload(t *testing.T) {
 	contains(t, s.get("/downloads?added=1&skipped=0"), "1 added to the queue")
 
 	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(s.get("/downloads/list"), "1 completed") {
+	for !strings.Contains(s.get("/history"), "Completed") {
 		if time.Now().After(deadline) {
 			t.Fatal(s.get("/downloads/list"))
 		}
@@ -473,9 +475,12 @@ func TestSearchSelectDownload(t *testing.T) {
 
 	// The history needs no internet, and clearing it keeps the media.
 	s.one.err, s.two.err = errors.New("offline"), errors.New("offline")
-	contains(t, s.get("/downloads"), "Film &lt;script&gt;", "completed")
-	_, body = s.do("POST", "/downloads/clear", url.Values{}, "HX-Request", "true")
-	contains(t, body, "Nothing here yet")
+	contains(t, s.get("/history"), "Film &lt;script&gt;", "Completed")
+	contains(t, s.get("/downloads"), "Nothing is downloading")
+	if resp, _ := s.do("POST", "/downloads/clear", url.Values{}, "HX-Request", "true"); resp.Header.Get("HX-Redirect") != "/history" {
+		t.Error(resp.Header)
+	}
+	contains(t, s.get("/history"), "Nothing here yet")
 	if _, err := os.Stat(folder); err != nil {
 		t.Error("clearing the list deleted media")
 	}
@@ -583,7 +588,7 @@ func TestHealth(t *testing.T) {
 	}
 	s.signIn()
 	contains(t, s.get("/settings"), "Not ready", "disconnected")
-	contains(t, s.get("/downloads"), "disconnected", "How to watch and listen")
+	contains(t, s.get("/downloads"), "disconnected")
 }
 
 func TestClientAddress(t *testing.T) {
@@ -649,15 +654,15 @@ func TestLibrary(t *testing.T) {
 	}
 	page := s.get("/library")
 	contains(t, page, "&lt;b&gt;Tales", "2 files", "Delete all 2 files", "/library/zip?path=Audio%2fTales%20%5bx%5d\"", "path=Audio%2fTales%20%5bx%5d%2f01%20-%20A%20%26%20B%20%231.mp3")
-	contains(t, page, "<h2>One</h2>", "Save a copy to this device", `aria-label="Delete 02 - Next"`)
+	contains(t, page, "<h2>Audio</h2>", "How to watch and listen", "Save a copy to this device", `aria-label="Delete 02 - Next"`)
 	contains(t, page, "Scary &lt;i&gt;stories", "<dd>1951</dd>", "<dd>Ben</dd>", "<dd>Radio, Drama</dd>", "Audio</span>")
-	lacks(t, page, "<h2>Two</h2>", "Other sources", "Film</span>", "Director")
+	lacks(t, page, "<h2>Movies</h2>", "Other sources", "Movie</span>", "Director")
 	s.save("Movies/Film (1951) [y]/Film (1951).mp4", "abc")
-	contains(t, s.get("/library?q=film"), "Film</span>", "<dd>Ida</dd>")
+	contains(t, s.get("/library?q=film"), "Movie</span>", "<dd>Ida</dd>")
 	contains(t, s.get("/library?q=NEXT"), "Tales")
 	contains(t, s.get("/library?q=nothing"), "0 files match")
 	contains(t, s.get("/library?page=99"), "Tales")
-	contains(t, s.get("/downloads"), "Play in Library")
+	contains(t, s.get("/history"), `href="/library?q=01%20-%20A%20%26%20B%20%231"`)
 
 	target := "/library/file?path=" + url.QueryEscape(first)
 	resp, body := s.do("GET", target, nil, "Range", "bytes=2-4")
@@ -696,7 +701,7 @@ func TestLibrary(t *testing.T) {
 	page = s.get("/library?removed=1")
 	contains(t, page, "Deleted.", "02 - Next")
 	lacks(t, page, "A &amp; B", "Delete all")
-	lacks(t, s.get("/downloads"), "Play in Library")
+	lacks(t, s.get("/history"), "/library?q=")
 	if resp, _ := s.do("GET", target, nil); resp.StatusCode != http.StatusNotFound {
 		t.Error("a deleted file still plays")
 	}
@@ -754,13 +759,14 @@ func TestLibraryFilterAndSort(t *testing.T) {
 	contains(t, s.get("/library?kind=video"), "0 titles", `<option value="video" selected>`, "Show all")
 	s.save("Movies/Film (1951) [y]/Film (1951).mp4", "abc")
 	films := s.get("/library?kind=video&sort=genre")
-	contains(t, films, "1 title,", "Film</span>", "<h2>Drama</h2>", `<option value="genre" selected>`, "/library?sort=genre")
+	contains(t, films, "1 title,", "Movie</span>", "<h2>Drama</h2>", `<option value="genre" selected>`, "/library?sort=genre")
 	lacks(t, films, "Audio</span>")
 	contains(t, s.get("/library?sort=creator"), "2 titles", "<h2>Ann</h2>")
 	contains(t, s.get("/library?sort=year"), "<h2>1950s</h2>")
-	contains(t, s.get("/library?sort=added"), "<h2>Added "+time.Now().Format("2 January 2006"))
-	lacks(t, s.get("/library?sort=name"), "<h2>")
-	contains(t, s.get("/library?sort=nonsense&kind=nonsense"), "<h2>One</h2>", "2 titles")
+	for _, sort := range []string{"added", "name", "nonsense&kind=nonsense"} {
+		contains(t, s.get("/library?sort="+sort), "<h2>Movies</h2>", "<h2>Audio</h2>", "2 titles")
+	}
+	contains(t, s.get("/library?sort=source"), "<h2>One</h2>")
 
 	old := media.Title{Year: 1931, Creator: "bea", Subjects: []string{"Bela Lugosi", "Drama", "classic horror"}, Added: time.Unix(1000, 0)}
 	recent := media.Title{Year: 1948, Creator: "Cy", Subjects: []string{"warsaw", "Sci-Fi"}, Added: time.Unix(2000, 0)}
@@ -770,9 +776,6 @@ func TestLibraryFilterAndSort(t *testing.T) {
 		if got := [3]string{s.web.heading(sort, old).Name, s.web.heading(sort, recent).Name, s.web.heading(sort, media.Title{}).Name}; got != want {
 			t.Errorf("%s: %q, want %q", sort, got, want)
 		}
-	}
-	if a, b, c := s.web.heading("added", recent), s.web.heading("added", old), s.web.heading("added", media.Title{}); a.Order >= b.Order || b.Order >= c.Order {
-		t.Error("the newest does not come first", a, b, c)
 	}
 }
 
@@ -784,7 +787,7 @@ func TestLibraryWithoutLogin(t *testing.T) {
 	contains(t, page, "Play")
 	lacks(t, page, "Delete")
 	s.web.AllProviders = nil
-	contains(t, s.get("/library"), "Other sources", "Tales")
+	contains(t, s.get("/library?sort=source"), "Other sources", "Tales")
 	if resp, _ := s.do("POST", "/library/remove", url.Values{"path": {rel}}); resp.StatusCode < 400 {
 		t.Error(resp.StatusCode)
 	}
@@ -913,4 +916,56 @@ func TestCrashIsLoggedWithItsPlace(t *testing.T) {
 	contains(t, w.Body.String(), event.Crash)
 	lacks(t, w.Body.String(), "oops")
 	contains(t, log.String(), event.Crash, "oops", "web_test.go")
+}
+
+func TestTitlesWithManyFiles(t *testing.T) {
+	s := newSite(t)
+	s.signIn()
+	if err := os.Remove(filepath.Join(s.dir, media.MarkerFile)); err != nil { // so that nothing starts by itself
+		t.Fatal(err)
+	}
+	for i := range 120 {
+		id := fmt.Sprintf("f%03d", i)
+		if _, err := s.web.Store.AddJob(t.Context(), store.Job{ID: id, ProviderID: "one", ItemID: "a & b", FileID: id, Canonical: id, Title: "Radio", FileTitle: "Part " + id, Kind: provider.Audio, RelPath: id + ".mp3", Expected: 10}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.web.Store.AddJob(t.Context(), store.Job{ID: "other", ProviderID: "one", ItemID: "other", FileID: "x", Canonical: "x", Title: "Other", RelPath: "x.mp4"}); err != nil {
+		t.Fatal(err)
+	}
+	page := s.get("/downloads")
+	contains(t, page, "0 of 120 files", " (2)</span>", "121 waiting", "provider=one", "item=a&#43;%26&#43;b", "Cancel the 120 unfinished files")
+	lacks(t, page, "Part f000")
+	link := regexp.MustCompile(`href="(/downloads\?[^"]*open=[^"]*)"`).FindStringSubmatch(page)
+	if link == nil {
+		t.Fatal("no link opens the title")
+	}
+	contains(t, s.get(html.UnescapeString(link[1])), "Part f000")
+	contains(t, s.get("/downloads/list?open="+url.QueryEscape("one|a & b")), "Part f000", "And 20 more files", ">Hide</a>")
+
+	const item = "provider=one&item=a+%26+b"
+	change := func(action, query, want string) {
+		t.Helper()
+		if resp, body := s.do("POST", "/downloads/title/"+action+"?"+query, url.Values{}, "HX-Request", "true"); resp.StatusCode != 200 || !strings.Contains(body, want) {
+			t.Errorf("%s: %d %s", action, resp.StatusCode, body)
+		}
+	}
+	change("pause", item, "1 waiting, 120 paused")
+	change("resume", item, "121 waiting")
+	change("cancel", item, "1 waiting")
+	contains(t, s.get("/history"), "Radio", "Canceled", "/downloads/title/restart?")
+	if resp, _ := s.do("POST", "/downloads/title/restart?"+item, url.Values{}, "HX-Request", "true"); resp.Header.Get("HX-Redirect") != "/downloads" {
+		t.Error(resp.Header)
+	}
+	if resp, _ := s.do("POST", "/downloads/title/cancel", url.Values{}, "HX-Request", "true"); resp.StatusCode != http.StatusNotFound {
+		t.Error("canceling without a title is not refused")
+	}
+	if counts, err := s.web.Store.CountJobs(t.Context()); err != nil || counts[store.Queued] != 121 {
+		t.Error(counts, err)
+	}
+	_, body := s.do("POST", "/downloads/pause-all", url.Values{}, "HX-Request", "true")
+	contains(t, body, "121 paused", "Resume all")
+	lacks(t, body, "Pause all")
+	lacks(t, body, `id="totals"`) // they did not change
+	contains(t, s.get("/downloads/list?done=7"), `id="totals"`)
 }

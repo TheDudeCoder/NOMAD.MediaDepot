@@ -12,7 +12,7 @@ Updating or removing the app deletes its log, so copy it first. Times in the log
 ## Report a problem
 
 1. Copy the log lines from around the time of the problem.
-2. Remove what is private. The log never contains passwords, the setup secret or sign-in sessions. It can contain film titles, file names, search words and addresses in your home network.
+2. Remove what is private. The log never contains passwords, the setup secret or sign-in sessions. It can contain titles, file names, search words and addresses in your home network.
 3. Open an issue on [GitHub](https://github.com/TheDudeCoder/NOMAD.MediaDepot/issues). Everyone can read it. Report security problems [privately](https://github.com/TheDudeCoder/NOMAD.MediaDepot/security/advisories/new) instead.
 
 ## Codes

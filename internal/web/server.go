@@ -79,9 +79,12 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("GET /downloads", s.downloads)
 	private.HandleFunc("GET /downloads/list", s.downloadList)
 	private.HandleFunc("POST /downloads", s.enqueue)
+	private.HandleFunc("POST /downloads/pause-all", s.pauseAll)
 	private.HandleFunc("POST /downloads/resume-all", s.resumeAll)
+	private.HandleFunc("POST /downloads/title/{action}", s.changeTitle)
 	private.HandleFunc("POST /downloads/clear", s.clearFinished)
 	private.HandleFunc("POST /downloads/{id}/{action}", s.changeJob)
+	private.HandleFunc("GET /history", s.history)
 	private.HandleFunc("GET /library", s.library)
 	private.HandleFunc("GET /library/file", s.savedFile)
 	private.HandleFunc("GET /library/zip", s.savedZip)
@@ -137,10 +140,12 @@ func (s *Server) parseTemplates() error {
 		"count":    func(m map[store.State]int, state string) int { return m[store.State(state)] },
 		"join":     strings.Join,
 		"row":      func(f media.SavedFile, canRemove bool) libraryRow { return libraryRow{f, canRemove} },
+		"toggle":   func(page string, t titleView) toggleView { return toggleView{t, page} },
+		"mbps":     func(bytesPerSecond float64) float64 { return bytesPerSecond / 1e6 },
 		"has":      func(list []string, v string) bool { return slices.Contains(list, v) },
 	}
 	s.pages = map[string]*template.Template{}
-	for _, name := range []string{"discover", "downloads", "library", "settings", "login", "setup", "error"} {
+	for _, name := range []string{"discover", "downloads", "history", "library", "settings", "login", "setup", "error"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/partials.html", "templates/"+name+".html")
 		if err != nil {
 			return err
