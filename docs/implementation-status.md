@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated 28 December 2026. Test versions up to 1.0.0-rc.18 are published; 1.0.0 is not. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
+Last updated 29 December 2026. The current version is 1.0.0. Written in Go; an earlier .NET start was replaced and exists only in the first commit.
 
 ## Done
 
@@ -43,7 +43,6 @@ The browser tests were run by hand and are not part of CI.
 - Physically unplugging a drive; tests simulate it by removing the marker file
 - Low-powered hardware, such as a Raspberry Pi
 - A live Library of Congress download; its files were tested with fixtures only
-- The first final release, 1.0.0
 
 ## Decisions
 

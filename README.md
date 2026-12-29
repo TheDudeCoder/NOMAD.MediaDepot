@@ -21,7 +21,7 @@ Media Depot is a small self-hosted web app that finds video and audio you may le
 | Project NOMAD | [docs/nomad-installation.md](docs/nomad-installation.md) |
 | Docker Compose | below |
 
-You need Docker on Linux (amd64 or arm64). Until version 1.0.0 is published, Compose builds the image from this repository.
+You need Docker on Linux (amd64 or arm64). Run these in a copy of this repository:
 
 ```bash
 # 1. A config folder and a media folder. If they belong to root, Media Depot makes user 1000 their owner.
@@ -31,7 +31,7 @@ sudo mkdir -p /srv/media-depot/config /mnt/your-drive/media
 cp .env.example .env
 
 # 3. Start
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open `http://your-server:8600`, and create your account. Do this right after starting: until then, anyone on your network could create it. Then check the free space it shows and choose **Use this folder**.
